@@ -6,7 +6,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from .server_fakes import MODEL, FakeGroq, make_app
+from .server_fakes import MODEL, FakeGroq, make_app, started_client
 
 TURN_1 = (
     "my name is Ritvik Sharma. PAN ABCPK1234F, UPI ritvik@okhdfcbank, mobile +91 98765 43210, "
@@ -30,7 +30,8 @@ def fake():
 
 @pytest.fixture
 def client(fake, analyzer):
-    return TestClient(make_app(fake))
+    with TestClient(make_app(fake)) as client:
+        yield client
 
 
 def chat(client, messages, session=None, **extra):
@@ -151,7 +152,7 @@ def test_sessions_do_not_share_tokens(client, fake):
 @pytest.mark.parametrize("stream", [False, True])
 def test_missing_api_key(analyzer, stream):
     fake = FakeGroq()
-    client = TestClient(make_app(fake, key=None))
+    client = started_client(make_app(fake, key=None))
     r = chat(client, [{"role": "user", "content": TURN_1}], session="s1", stream=stream)
     assert r.status_code == 500
     err = r.json()["error"]

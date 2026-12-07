@@ -152,10 +152,20 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        yield
-        client = getattr(app.state, "http", None)
-        if client is not None:
-            await client.aclose()
+        # The upstream client holds pooled connections bound to the event loop that opened them,
+        # so it is created and closed on the server's own loop, once per run. (Created lazily
+        # inside a request, it broke on the second request under a TestClient used without
+        # `with`, which runs each request on a fresh loop: "Event loop is closed".)
+        app.state.http = httpx.AsyncClient(
+            base_url=settings.groq_base_url,
+            timeout=httpx.Timeout(settings.upstream_timeout, connect=10.0),
+            transport=transport,
+        )
+        try:
+            yield
+        finally:
+            await app.state.http.aclose()
+            app.state.http = None
 
     app = FastAPI(title="DesiRedact", version="0.1.0", summary="Indian PII shield for LLM chats", lifespan=lifespan)
     app.state.settings = settings
@@ -164,10 +174,9 @@ def create_app(
 
     def upstream() -> httpx.AsyncClient:
         if app.state.http is None:
-            app.state.http = httpx.AsyncClient(
-                base_url=settings.groq_base_url,
-                timeout=httpx.Timeout(settings.upstream_timeout, connect=10.0),
-                transport=transport,
+            raise RuntimeError(
+                "The upstream client is created when the app starts. Run the app under uvicorn, "
+                "or in tests use `with TestClient(app) as client:` so its lifespan runs."
             )
         return app.state.http
     app.add_middleware(

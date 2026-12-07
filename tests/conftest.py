@@ -8,6 +8,8 @@ import pytest
 
 from desiredact.core import analyze, build_analyzer
 
+from .server_fakes import stop_started_clients
+
 
 @pytest.fixture(scope="session")
 def analyzer():
@@ -42,3 +44,10 @@ def spans(recognizer, text: str, entity: str) -> List[Tuple[str, float]]:
         (text[r.start : r.end], r.score)
         for r in recognizer.analyze(text, [entity], nlp_artifacts=None)
     ]
+
+
+@pytest.fixture(autouse=True)
+def _stop_started_clients():
+    """Run the shutdown of every app started with server_fakes.started_client in this test."""
+    yield
+    stop_started_clients()

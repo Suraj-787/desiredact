@@ -6,6 +6,7 @@ import json
 from typing import Callable, List, Optional, Union
 
 import httpx
+from fastapi.testclient import TestClient
 
 from desiredact.core.vault import VaultStore
 from desiredact.server.app import create_app
@@ -95,3 +96,20 @@ def make_app(
     settings = Settings(groq_api_key=key, groq_model=model, groq_base_url="https://groq.test/openai/v1",
                         reasoning_mode=reasoning_mode)
     return create_app(settings, store=store or VaultStore(), transport=httpx.MockTransport(fake.handler))
+
+
+_STARTED: List[TestClient] = []
+
+
+def started_client(app) -> TestClient:
+    """TestClient with the app's lifespan running (the upstream client exists only then).
+    Same as ``with TestClient(app) as client:``; the conftest shuts it down after the test."""
+    client = TestClient(app)
+    client.__enter__()
+    _STARTED.append(client)
+    return client
+
+
+def stop_started_clients() -> None:
+    while _STARTED:
+        _STARTED.pop().__exit__(None, None, None)

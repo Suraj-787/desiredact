@@ -3,11 +3,10 @@ Groq mocked; all values synthetic."""
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
 
 from desiredact.server.config import Settings
 
-from .server_fakes import FakeGroq, completion, make_app
+from .server_fakes import FakeGroq, completion, make_app, started_client
 
 GPT_OSS = "openai/gpt-oss-120b"
 PROMPT = "My PAN is ABCPK1234F and UPI is ritvik@okhdfcbank, draft a refund request"
@@ -25,7 +24,7 @@ def chat(client, **extra):
 
 def app_with(mode, model=GPT_OSS, reply=None):
     fake = FakeGroq(reply or (lambda body: httpx.Response(200, json=completion(CONTENT, reasoning=REASONING))))
-    return fake, TestClient(make_app(fake, model=model, reasoning_mode=mode))
+    return fake, started_client(make_app(fake, model=model, reasoning_mode=mode))
 
 
 # --- settings ----------------------------------------------------------------------

@@ -55,7 +55,8 @@ def fake():
 
 @pytest.fixture
 def client(fake, analyzer):
-    return TestClient(make_app(fake))
+    with TestClient(make_app(fake)) as client:
+        yield client
 
 
 def chat(client, session="s1", **extra):

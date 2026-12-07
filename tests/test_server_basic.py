@@ -17,7 +17,8 @@ EXTENSION = "chrome-extension://abcdefghijklmnopabcdefghijklmnop"
 @pytest.fixture
 def client(analyzer):
     app = create_app(Settings(groq_api_key=None), store=VaultStore())
-    return TestClient(app)
+    with TestClient(app) as client:
+        yield client
 
 
 def test_health(client):

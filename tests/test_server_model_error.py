@@ -2,9 +2,8 @@
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
 
-from .server_fakes import FakeGroq, make_app
+from .server_fakes import FakeGroq, make_app, started_client
 
 # What Groq returns for a model id it does not know (OpenAI-compatible shape).
 GROQ_404 = {"error": {"message": "The model `llama-9-mega` does not exist or you do not have access to it.",
@@ -30,7 +29,7 @@ def chat(client, stream=False):
 )
 def test_model_not_found(analyzer, status, body, stream):
     fake = FakeGroq(httpx.Response(status, json=body))
-    client = TestClient(make_app(fake, model="llama-9-mega"))
+    client = started_client(make_app(fake, model="llama-9-mega"))
     r = chat(client, stream)
     assert r.status_code == 404
     err = r.json()["error"]
@@ -53,7 +52,7 @@ def test_model_not_found(analyzer, status, body, stream):
     ],
 )
 def test_other_errors_still_pass_through(analyzer, status, body):
-    client = TestClient(make_app(FakeGroq(httpx.Response(status, json=body))))
+    client = started_client(make_app(FakeGroq(httpx.Response(status, json=body))))
     r = chat(client)
     assert r.status_code == status
     assert r.json() == body
