@@ -66,6 +66,17 @@ def _canonical(label_text: str, number: str) -> str:
     return format_token(label, int(number))
 
 
+def token_of(m: "re.Match") -> str:
+    """Canonical token (``[PAN_1]``) for a match of a token pattern, bracketed or bare."""
+    label, number = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
+    return _canonical(label, number)
+
+
+def session_pattern(vault: Vault) -> re.Pattern:
+    """Pattern restore() uses for this vault: only the labels the session has issued."""
+    return _token_pattern(vault.labels())
+
+
 # Any bracketed upper-case [WORD_N] / [TWO_WORDS_N], whether or not it is one of our labels.
 _GENERIC_TOKEN = re.compile(r"\[\s*([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*)_(\d{1,6})\s*\]")
 
@@ -96,8 +107,7 @@ def _unknown_tokens(text: str, vault: Optional[Vault]) -> List[str]:
 
     found = []
     for m in token_like_pattern().finditer(text):
-        label, number = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
-        found.append((m.start(), _canonical(label, number)))
+        found.append((m.start(), token_of(m)))
     for m in _GENERIC_TOKEN.finditer(text):
         found.append((m.start(), format_token(m.group(1), int(m.group(2)))))
     return _unique(t for _, t in sorted(found) if not known(t))
@@ -125,8 +135,7 @@ def restore_with_report(
     restored: List[str] = []
 
     def replace(m: re.Match) -> str:
-        label, number = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
-        token = _canonical(label, number)
+        token = token_of(m)
         value = vault.value(token)
         if value is None:
             return m.group(0)
@@ -134,7 +143,7 @@ def restore_with_report(
         logger.debug("restored %s at %d-%d", token, m.start(), m.end())
         return value
 
-    out = _token_pattern(vault.labels()).sub(replace, text)
+    out = session_pattern(vault).sub(replace, text)
     restored = _unique(restored)
     seen = set(restored)
     missing = [t for t in expected_list if t not in seen]
