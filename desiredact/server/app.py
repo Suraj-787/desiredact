@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import uuid
 from collections import Counter
 from contextlib import asynccontextmanager
@@ -104,13 +105,35 @@ MISSING_KEY_MESSAGE = (
 )
 
 
-def _upstream_error(resp: httpx.Response, headers: Dict[str, str]) -> JSONResponse:
-    """Pass an upstream error through with its status; never log its body."""
+_MODEL_MISSING = re.compile(r"model\b.*\b(?:does not exist|not found|decommissioned)", re.IGNORECASE | re.DOTALL)
+
+
+def model_not_found_message(model: str) -> str:
+    return (
+        f"The upstream LLM has no model '{model}', or your API key cannot use it. Set GROQ_MODEL in "
+        f".env to a model your account offers (see https://console.groq.com/docs/models), for example "
+        f"openai/gpt-oss-120b, and restart the server."
+    )
+
+
+def _is_model_not_found(status: int, error: Dict) -> bool:
+    if error.get("code") == "model_not_found":
+        return True
+    message = error.get("message")
+    return status in (400, 404) and isinstance(message, str) and bool(_MODEL_MISSING.search(message))
+
+
+def _upstream_error(resp: httpx.Response, headers: Dict[str, str], model: str) -> JSONResponse:
+    """Pass an upstream error through with its status; never log its body. An unknown model
+    becomes a message that says how to fix it (GROQ_MODEL)."""
     logger.warning("upstream LLM returned HTTP %d", resp.status_code)
     try:
         body = resp.json()
     except ValueError:
         body = None
+    if isinstance(body, dict) and isinstance(body.get("error"), dict) and _is_model_not_found(resp.status_code, body["error"]):
+        logger.error("upstream LLM does not know model %r; set GROQ_MODEL", model)
+        return error_response(404, model_not_found_message(model), "model_not_found", headers)
     if isinstance(body, dict) and isinstance(body.get("error"), dict):
         return JSONResponse(body, status_code=resp.status_code, headers=headers)
     return error_response(
@@ -227,7 +250,7 @@ def create_app(
             if stream:
                 await resp.aread()
                 await resp.aclose()
-            return _upstream_error(resp, headers)
+            return _upstream_error(resp, headers, settings.groq_model)
         if stream:
 
             async def events():

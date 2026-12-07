@@ -128,7 +128,9 @@ curl -s -N localhost:8000/v1/chat/completions \
 
 Without a key, `/v1/chat/completions` returns HTTP 500 with
 `{"error": {"code": "missing_api_key", "message": "GROQ_API_KEY is not set. Copy .env.example to .env, ..."}}`.
-`/redact` and `/restore` work without a key.
+`/redact` and `/restore` work without a key. If Groq does not know the configured model, the
+gateway returns HTTP 404 with `code: "model_not_found"` and a message asking you to set
+`GROQ_MODEL` in `.env`.
 
 Any OpenAI client can use the gateway by pointing `base_url` at it. The client's own API key is
 not used, so any placeholder works:
