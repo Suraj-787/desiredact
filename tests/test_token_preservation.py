@@ -104,3 +104,11 @@ def test_report_splits_engaged_from_the_rest(tmp_path):
     assert "| tp-03 | refused | cue | 0/4 | 0/4 | pending |" in md
     lines = (tmp_path / "raw_token_preservation.jsonl").read_text().splitlines()
     assert all('"manual_review": "pending"' in line for line in lines)
+
+
+def test_session_ids_do_not_look_like_case_ids():
+    case_ids = {c["id"] for c in tp.build_cases()}
+    for _ in range(50):
+        sid = tp.new_session_id()
+        assert not sid.startswith("tp-")
+        assert not any(cid in sid for cid in case_ids)

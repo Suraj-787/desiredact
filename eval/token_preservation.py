@@ -118,6 +118,12 @@ def redacted_values(prompt: str, records: list) -> set[str]:
     return {prompt[r.start:r.end] for r in records}
 
 
+def new_session_id() -> str:
+    """Gateway session id for one prompt. Never starts with the case prefix "tp-", so grepping
+    logs or raw output for a case id such as tp-07 finds only that case."""
+    return f"sess-{uuid.uuid4().hex}"
+
+
 def score_case(case: dict, sent: list[str], restored: list[str], reply: str, redacted: set[str],
                upstream_body: str | None) -> dict:
     """Pure scoring of one live exchange."""
@@ -214,7 +220,7 @@ def run_live(client, cases: list[dict], out: Path, delay: float,
         n_bodies = len(rec_transport.bodies) if rec_transport else 0
         body = {"messages": [{"role": "user", "content": c["prompt"]}], "temperature": 0}
         for attempt in range(4):
-            resp = client.post("/v1/chat/completions", json=body, headers={"X-Session-Id": f"tp-{uuid.uuid4().hex}"})
+            resp = client.post("/v1/chat/completions", json=body, headers={"X-Session-Id": new_session_id()})
             if resp.status_code != 429 and resp.status_code < 500:
                 break
             time.sleep(5 * (attempt + 1))
