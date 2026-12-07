@@ -4,6 +4,10 @@ Detected spans are replaced by vault tokens (``[PAN_1]``); the same value gets t
 the whole session, so multi-turn conversations stay consistent and a re-sent history redacts to
 the same tokens. The returned entity records carry type, token, positions and score, never the
 raw value.
+
+Token-shaped text in the user's own message (``[PAN_1]``, ``PAN_1``, ``[ pan 1 ]`` ...) is
+escaped: it is stored in the vault as a ``LITERAL`` and sent as ``[LITERAL_N]``. Otherwise a
+literal ``[PAN_1]`` would come back from restore() as the session's real PAN.
 """
 
 from __future__ import annotations
@@ -12,10 +16,17 @@ import logging
 from dataclasses import asdict, dataclass
 from typing import Iterable, List, Optional, Tuple
 
+from presidio_analyzer import RecognizerResult
+
 from .engine import analyze
-from .vault import VaultStore, default_store
+from .restore import token_like_pattern
+from .vault import LITERAL, VaultStore, default_store
 
 logger = logging.getLogger(__name__)
+
+
+def _overlaps(a: RecognizerResult, b: RecognizerResult) -> bool:
+    return a.start < b.end and b.start < a.end
 
 
 @dataclass(frozen=True)
@@ -43,7 +54,14 @@ def redact(
     vault = (store if store is not None else default_store).get(session_id)
     if not text:
         return text, []
-    results = analyze(text, entities=entities, score_threshold=score_threshold)
+    literals = [
+        RecognizerResult(LITERAL, m.start(), m.end(), 1.0) for m in token_like_pattern().finditer(text)
+    ]
+    found = analyze(text, entities=entities, score_threshold=score_threshold)
+    results = sorted(
+        literals + [r for r in found if not any(_overlaps(r, lit) for lit in literals)],
+        key=lambda r: r.start,
+    )
 
     pieces: List[str] = []
     records: List[RedactedEntity] = []

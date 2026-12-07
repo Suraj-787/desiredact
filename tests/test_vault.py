@@ -15,7 +15,7 @@ def vault():
 
 
 def test_every_redacted_entity_has_a_label():
-    assert set(REDACT_ENTITIES) <= set(TOKEN_LABELS)
+    assert set(REDACT_ENTITIES) | {"LITERAL"} == set(TOKEN_LABELS)
     assert len(set(TOKEN_LABELS.values())) == len(TOKEN_LABELS)  # labels are unique
 
 

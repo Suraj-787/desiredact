@@ -10,8 +10,10 @@ LLMs repeat, reorder and slightly reformat tokens. Accepted forms of ``[PAN_1]``
   left alone, since such text occurs naturally.
 
 Only labels and numbers that exist in the session's vault are replaced; anything else
-(``[PAN_9]``, ``[FOO_1]``) is left as it is. Replacement is a single regex pass, so a restored
-value is never itself restored again. Surrounding parentheses / Markdown are kept:
+(``[PAN_9]``, ``[FOO_1]``) is left as it is. Token-shaped text the *user* typed never reaches
+this point as-is: redact() stores it as a ``[LITERAL_N]`` token whose value is the literal
+text. Replacement is a single regex pass, so a restored value is never itself restored again.
+Surrounding parentheses / Markdown are kept:
 ``(PAN_1)`` -> ``(ABCPK1234F)``, ``**[PAN_1]**`` -> ``**ABCPK1234F**``.
 """
 
@@ -19,9 +21,10 @@ from __future__ import annotations
 
 import logging
 import re
+from functools import lru_cache
 from typing import Iterable, List, Optional, Tuple
 
-from .vault import Vault, VaultStore, default_store, format_token
+from .vault import TOKEN_LABELS, Vault, VaultStore, default_store, format_token
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +38,12 @@ _CLOSE = r"(?:\\?\]|>|\}\}?)"
 def _label_regex(labels: Iterable[str]) -> str:
     alts = sorted(set(labels), key=len, reverse=True)
     return "|".join(_LABEL_SEP.join(re.escape(part) for part in label.split("_")) for label in alts)
+
+
+@lru_cache(maxsize=1)
+def token_like_pattern() -> re.Pattern:
+    """Every form restore() could ever match, for any label a session can hold."""
+    return _token_pattern(TOKEN_LABELS.values())
 
 
 def _token_pattern(labels: Iterable[str]) -> re.Pattern:

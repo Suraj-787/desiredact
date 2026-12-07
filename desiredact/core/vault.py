@@ -36,7 +36,12 @@ TOKEN_LABELS: Dict[str, str] = {
     "PERSON": "PERSON",
     "CREDIT_CARD": "CARD",
     "IP_ADDRESS": "IP",
+    "LITERAL": "LITERAL",
 }
+
+# Pseudo-entity for token-shaped text the user typed themselves ("[PAN_1]"). redact() stores it
+# under its own token so restore() gives back the user's literal text, never a real value.
+LITERAL = "LITERAL"
 
 TOKEN_RE = re.compile(r"\[([A-Z][A-Z_]*?)_(\d+)\]")
 
