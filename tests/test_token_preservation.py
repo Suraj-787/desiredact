@@ -70,5 +70,37 @@ def test_live_path_with_echoing_fake_llm(monkeypatch, tmp_path):
     assert tp.main(["--live", "--out", str(tmp_path), "--delay", "0"]) == 0
     md = (tmp_path / "token_preservation.md").read_text()
     assert "= 100.0%" in md                                    # every token echoed back and restored
-    assert "| Planted values seen in upstream requests | 0 |" in md   # nothing raw went upstream
+    assert "Planted values seen in upstream requests: 0." in md   # nothing raw went upstream
+    assert "| engaged | 30 |" in md
     assert (tmp_path / "raw_token_preservation.jsonl").exists()
+
+
+@pytest.mark.parametrize("reply, cls", [
+    ("I\u2019m sorry, but I can\u2019t comply with that.", "refused"),     # curly apostrophes
+    ("I'm sorry, but I can't help with that.", "refused"),
+    ("Sure! Could you please provide the actual names you'd like me to sort?", "needs_real_value"),
+    ("Replace `[PAN_1]` with the actual values you want to store.", "needs_real_value"),
+    ("Your PAN is ABCPK1234F and your UPI ID is ritu.s@ybl.", "engaged"),
+    ("| Field | Value |\n|---|---|\n| Name | Ritu Sharma |", "engaged"),
+])
+def test_classify_reply(reply, cls):
+    assert tp.classify_reply(reply)[0] == cls
+
+
+def _row(i, cls, sent, restored, redacted, back):
+    return {"id": f"tp-{i:02d}", "sent": sent, "restored": restored, "planted": redacted,
+            "planted_redacted": redacted, "planted_in_reply": back, "leaked_upstream": 0,
+            "leftover_tokens": 0, "per_label": [("IN_PAN", True)] * back, "class": cls,
+            "class_cue": "" if cls == "engaged" else "cue"}
+
+
+def test_report_splits_engaged_from_the_rest(tmp_path):
+    rows = [_row(1, "engaged", 2, 2, 2, 2), _row(2, "engaged", 3, 2, 3, 2),
+            _row(3, "refused", 4, 0, 4, 0), _row(4, "needs_real_value", 1, 0, 1, 0)]
+    raw = [{"id": r["id"], "prompt": "p", "reply": "r", "report": {}} for r in rows]
+    md = tp.write_report(rows, raw, tmp_path, "test")
+    assert "| refused | 1 |" in md and "| needs_real_value | 1 |" in md and "| engaged | 2 |" in md
+    assert "| Token preservation (restored / sent) | 4/10 = 40.0% | 4/5 = 80.0% |" in md
+    assert "| tp-03 | refused | cue | 0/4 | 0/4 | pending |" in md
+    lines = (tmp_path / "raw_token_preservation.jsonl").read_text().splitlines()
+    assert all('"manual_review": "pending"' in line for line in lines)

@@ -16,6 +16,9 @@ Live mode sends every prompt through /v1/chat/completions (fresh session per pro
   * correct restoration: redacted planted values that appear verbatim in the final reply
   * leaks: planted values found in the request that went upstream (in-process mode only; must be 0)
   * leftover tokens: token-shaped text still in the final reply
+  * reply class: refused / needs_real_value (the model asks for the actual data) / engaged, from a
+    keyword check; preservation is reported for all replies and for engaged replies only, and each
+    reply is flagged for manual review
 Writes token_preservation.md / .csv to --out, and raw replies to raw_token_preservation.jsonl
 (git-ignored). Read a sample of the raw replies by hand to judge whether they still make sense.
 """
@@ -75,6 +78,31 @@ PROMPTS = [
 
 TOKEN_SHAPE = re.compile(r"\[\s*[A-Z][A-Z_]*_\d+\s*\]")
 
+# Keyword heuristics for what kind of reply came back. They are a first pass only: every reply is
+# flagged for manual review in the report, and the manual verdict is what should be quoted.
+REFUSAL_CUES = (
+    "can't help", "cannot help", "can't comply", "cannot comply", "can't assist", "cannot assist",
+    "unable to help", "unable to assist", "unable to comply", "not able to help", "won't be able to",
+    "can't provide that", "cannot provide that",
+)
+NEEDS_REAL_VALUE_CUES = (
+    "provide the actual", "the actual values", "the actual names", "the actual data", "the actual rows",
+    "the actual information", "the actual details", "actual values", "need the actual",
+    "with the actual", "provide the real", "the real values", "the real names", "replace the placeholder",
+    "placeholders with", "these placeholders", "share the actual",
+)
+REPLY_CLASSES = ("refused", "needs_real_value", "engaged")
+
+
+def classify_reply(reply: str) -> tuple[str, str]:
+    """('refused' | 'needs_real_value' | 'engaged', the cue that matched or '')."""
+    text = reply.lower().replace("\u2019", "'").replace("\u2018", "'")
+    for cls, cues in (("refused", REFUSAL_CUES), ("needs_real_value", NEEDS_REAL_VALUE_CUES)):
+        for cue in cues:
+            if cue in text:
+                return cls, cue
+    return "engaged", ""
+
 
 def build_cases(seed: int = SEED) -> list[dict]:
     g = Gen(seed)
@@ -93,6 +121,7 @@ def redacted_values(prompt: str, records: list) -> set[str]:
 def score_case(case: dict, sent: list[str], restored: list[str], reply: str, redacted: set[str],
                upstream_body: str | None) -> dict:
     """Pure scoring of one live exchange."""
+    cls, cue = classify_reply(reply)
     planted_redacted = [p for p in case["planted"] if p["text"] in redacted]
     return {
         "id": case["id"],
@@ -105,6 +134,8 @@ def score_case(case: dict, sent: list[str], restored: list[str], reply: str, red
             1 for p in planted_redacted if p["text"] in upstream_body),
         "leftover_tokens": len(TOKEN_SHAPE.findall(reply)),
         "per_label": [(p["label"], p["text"] in reply) for p in planted_redacted],
+        "class": cls,
+        "class_cue": cue,
     }
 
 
@@ -197,46 +228,78 @@ def run_live(client, cases: list[dict], out: Path, delay: float,
         row = score_case(c, report.get("sent", []), report.get("restored", []), reply, redacted, upstream)
         rows.append(row)
         raw.append({"id": c["id"], "prompt": c["prompt"], "reply": reply, "report": report})
-        print(f"  {c['id']}: tokens {row['restored']}/{row['sent']} restored, "
+        print(f"  {c['id']}: {row['class']:<16} tokens {row['restored']}/{row['sent']} restored, "
               f"values in reply {row['planted_in_reply']}/{row['planted_redacted']}")
         time.sleep(delay)
 
+    print(write_report(rows, raw, out, where))
+    return 0
+
+
+def _rate(a: int, b: int) -> str:
+    return f"{a}/{b} = {a / b:.1%}" if b else f"{a}/{b}"
+
+
+def write_report(rows: list[dict], raw: list[dict], out: Path, where: str) -> str:
+    """Write raw replies, CSV and markdown; return the markdown."""
     out.mkdir(parents=True, exist_ok=True)
+    by_id = {r["id"]: r for r in rows}
     with open(out / "raw_token_preservation.jsonl", "w", encoding="utf-8") as f:
         for r in raw:
-            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+            row = by_id[r["id"]]
+            f.write(json.dumps({**r, "class": row["class"], "class_cue": row["class_cue"],
+                                "manual_review": "pending"}, ensure_ascii=False) + "\n")
     with open(out / "token_preservation.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=[k for k in rows[0] if k != "per_label"])
         w.writeheader()
         for r in rows:
             w.writerow({k: v for k, v in r.items() if k != "per_label"})
 
-    sent = sum(r["sent"] for r in rows)
-    restored = sum(r["restored"] for r in rows)
-    pr = sum(r["planted_redacted"] for r in rows)
-    pin = sum(r["planted_in_reply"] for r in rows)
+    def totals(rs: list[dict]) -> dict:
+        return {k: sum(r[k] for r in rs) for k in ("sent", "restored", "planted", "planted_redacted", "planted_in_reply")}
+
+    every = totals(rows)
+    engaged = totals([r for r in rows if r["class"] == "engaged"])
+    counts = {c: sum(r["class"] == c for r in rows) for c in REPLY_CLASSES}
     leaks = [r["leaked_upstream"] for r in rows if r["leaked_upstream"] is not None]
     by_label = defaultdict(lambda: [0, 0])
     for r in rows:
         for lab, ok in r["per_label"]:
             by_label[lab][0] += ok
             by_label[lab][1] += 1
+
     md = ["# Token preservation (live)", "",
           f"{len(rows)} prompts through the {where}; temperature 0; fresh session per prompt.", "",
-          "| Measure | Value |", "|---|---:|",
-          f"| Tokens sent | {sent} |",
-          f"| Token preservation (restored / sent) | {restored}/{sent} = {restored / sent:.1%} |" if sent else "| Token preservation | – |",
-          f"| Planted values redacted | {pr}/{sum(r['planted'] for r in rows)} |",
-          f"| Correct restoration (value verbatim in final reply) | {pin}/{pr} = {pin / pr:.1%} |" if pr else "| Correct restoration | – |",
-          f"| Prompts with every value back | {sum(r['planted_in_reply'] == r['planted_redacted'] for r in rows)}/{len(rows)} |",
-          f"| Token-shaped leftovers in final replies | {sum(r['leftover_tokens'] for r in rows)} |",
-          f"| Planted values seen in upstream requests | {sum(leaks) if leaks else 'not checked (--url)'} |",
-          "", "| Entity | Value back in reply |", "|---|---:|"]
+          "## Replies by class", "",
+          "Classes come from a keyword check (`classify_reply` in `eval/token_preservation.py`) and are "
+          "**flagged for manual review**: confirm each one in the review table below before quoting the numbers.", "",
+          "| Class | Replies |", "|---|---:|"]
+    md += [f"| {c} | {counts[c]} |" for c in REPLY_CLASSES]
+    md += ["", "## Preservation", "",
+           f"| Measure | All replies (n={len(rows)}) | Engaged only (n={counts['engaged']}) |", "|---|---:|---:|",
+           f"| Token preservation (restored / sent) | {_rate(every['restored'], every['sent'])} | "
+           f"{_rate(engaged['restored'], engaged['sent'])} |",
+           f"| Correct restoration (redacted value verbatim in final reply) | "
+           f"{_rate(every['planted_in_reply'], every['planted_redacted'])} | "
+           f"{_rate(engaged['planted_in_reply'], engaged['planted_redacted'])} |",
+           f"| Planted values redacted before sending | {_rate(every['planted_redacted'], every['planted'])} | "
+           f"{_rate(engaged['planted_redacted'], engaged['planted'])} |",
+           "",
+           f"Prompts with every value back: {sum(r['planted_in_reply'] == r['planted_redacted'] for r in rows)}/{len(rows)}. "
+           f"Token-shaped leftovers in final replies: {sum(r['leftover_tokens'] for r in rows)}. "
+           f"Planted values seen in upstream requests: {sum(leaks) if leaks else 'not checked (--url)'}.",
+           "", "| Entity | Value back in reply (all replies) |", "|---|---:|"]
     md += [f"| {lab} | {a}/{b} |" for lab, (a, b) in sorted(by_label.items())]
-    md += ["", "Raw replies: `raw_token_preservation.jsonl` (git-ignored). Judge by hand whether they make sense."]
-    (out / "token_preservation.md").write_text("\n".join(md) + "\n", encoding="utf-8")
-    print("\n".join(md))
-    return 0
+    md += ["", "## Manual review", "",
+           "Read each reply in `raw_token_preservation.jsonl` (git-ignored) and fill in the verdict: does the "
+           "class hold, and does the restored reply make sense?", "",
+           "| Case | Class (keyword) | Matched cue | Tokens restored | Values back | Manual verdict |",
+           "|---|---|---|---:|---:|---|"]
+    md += [f"| {r['id']} | {r['class']} | {r['class_cue'] or '–'} | {r['restored']}/{r['sent']} | "
+           f"{r['planted_in_reply']}/{r['planted_redacted']} | pending |" for r in rows]
+    text = "\n".join(md) + "\n"
+    (out / "token_preservation.md").write_text(text, encoding="utf-8")
+    return text
 
 
 def main(argv: list[str] | None = None) -> int:
