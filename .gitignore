@@ -8,3 +8,4 @@ __pycache__/
 !.env.example
 eval/results/raw_*
 .DS_Store
+eval/results/archive/
