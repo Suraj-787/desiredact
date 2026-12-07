@@ -6,19 +6,30 @@
   only ``text`` parts are touched.
 * The reply's ``message.content`` of every choice is restored. The restore report's ``expected``
   tokens are all tokens sent in this request.
+* Streaming (``stream: true``): each SSE chunk's ``delta.content`` goes through a
+  ``StreamRestorer`` per choice, which holds back a token split across chunks until it is
+  complete. A choice's held text is flushed into its ``finish_reason`` chunk; anything still held
+  when the stream ends goes out in one extra chunk. The restore report is sent last, before
+  ``data: [DONE]``, as a chunk with ``choices: []`` and a ``desiredact`` field (as OpenAI does for
+  ``usage``); headers are already sent by then.
 
 Not handled: ``tool_calls`` arguments and the message ``name`` field pass through unchanged.
 """
 
 from __future__ import annotations
 
+import json
+import logging
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, AsyncIterator, Dict, Iterable, List, Optional
 
 from ..core.redact import redact
 from ..core.restore import RestoreReport, restore_with_report
+from ..core.stream import StreamRestorer
 from ..core.vault import VaultStore
+
+logger = logging.getLogger(__name__)
 
 
 class InvalidChatRequest(ValueError):
@@ -111,3 +122,75 @@ def summarize(counts: Counter, report: Optional[RestoreReport] = None) -> str:
     if report is not None:
         line += f", restored {len(report.restored)}, missing {len(report.missing)}, unknown {len(report.unknown)}"
     return line
+
+
+def sse(data: Any) -> str:
+    return f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+def _chunk_like(last: Optional[Dict[str, Any]], **fields: Any) -> Dict[str, Any]:
+    """A chunk with the stream's id / created / model and the given fields."""
+    base = {"object": "chat.completion.chunk"}
+    for key in ("id", "created", "model", "system_fingerprint"):
+        if last and key in last:
+            base[key] = last[key]
+    return {**base, **fields}
+
+
+async def restore_sse(
+    lines: AsyncIterator[str],
+    session_id: str,
+    store: VaultStore,
+    sent: List[str],
+    counts: Optional[Counter] = None,
+) -> AsyncIterator[str]:
+    """Rewrite an upstream SSE stream (as lines) into one with real values restored."""
+    restorers: Dict[int, StreamRestorer] = {}
+    last: Optional[Dict[str, Any]] = None
+    error: Optional[str] = None
+    try:
+        async for line in lines:
+            if not line.startswith("data:"):
+                continue  # blank separators, comments, event names
+            data = line[5:].strip()
+            if data == "[DONE]":
+                break
+            try:
+                chunk = json.loads(data)
+            except ValueError:
+                continue
+            if not isinstance(chunk, dict):
+                continue
+            if isinstance(chunk.get("choices"), list):
+                last = chunk
+                for choice in chunk["choices"]:
+                    if not isinstance(choice, dict):
+                        continue
+                    restorer = restorers.setdefault(choice.get("index", 0), StreamRestorer(session_id, store))
+                    delta = choice.get("delta")
+                    if not isinstance(delta, dict):
+                        delta = choice["delta"] = {}
+                    if isinstance(delta.get("content"), str):
+                        delta["content"] = restorer.feed(delta["content"])
+                    if choice.get("finish_reason") is not None:
+                        tail = restorer.flush()
+                        if tail:
+                            delta["content"] = (delta.get("content") or "") + tail
+            yield sse(chunk)  # also passes upstream error events through
+    except Exception as exc:  # the upstream connection broke mid-stream
+        error = type(exc).__name__
+        logger.warning("upstream stream failed: %s", error)
+
+    tails = {i: r.flush() for i, r in sorted(restorers.items())}
+    tails = {i: t for i, t in tails.items() if t}
+    if tails:
+        yield sse(_chunk_like(last, choices=[
+            {"index": i, "delta": {"content": t}, "finish_reason": None} for i, t in tails.items()
+        ]))
+    if error:
+        yield sse({"error": {"message": f"Upstream stream failed ({error})", "type": "server_error",
+                             "code": "upstream_stream_error"}})
+    report = merge_reports((r.report(sent) for r in restorers.values()), sent)
+    yield sse(_chunk_like(last, choices=[], desiredact=report_payload(session_id, sent, report)))
+    yield "data: [DONE]\n\n"
+    logger.info("chat (stream): %s", summarize(counts or Counter(), report))

@@ -6,7 +6,7 @@
 * ``POST /v1/chat/completions``  OpenAI-compatible gateway: redact all messages, forward to the
   upstream LLM (Groq; key and model from ``.env``), restore the reply. The session id comes from
   the ``X-Session-Id`` header; without one a new session is created. The id is always returned
-  in the ``X-Session-Id`` response header.
+  in the ``X-Session-Id`` response header. ``stream: true`` is supported (see ``gateway.py``).
 
 Run: ``uvicorn desiredact.server.app:app --port 8000``.
 
@@ -33,14 +33,21 @@ from fastapi import FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from ..core.redact import redact
 from ..core.restore import RestoreReport, restore_with_report
 from ..core.vault import VaultStore, default_store
 from .config import Settings
-from .gateway import InvalidChatRequest, redact_chat_request, report_payload, restore_completion, summarize
+from .gateway import (
+    InvalidChatRequest,
+    redact_chat_request,
+    report_payload,
+    restore_completion,
+    restore_sse,
+    summarize,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -207,13 +214,30 @@ def create_app(
         payload = redacted.body
         payload["model"] = settings.groq_model
         auth = {"Authorization": f"Bearer {settings.groq_api_key}"}
+        stream = payload.get("stream") is True
         try:
-            resp = await upstream().post("/chat/completions", json=payload, headers=auth)
+            req = upstream().build_request("POST", "/chat/completions", json=payload, headers=auth)
+            resp = await upstream().send(req, stream=stream)
         except httpx.HTTPError as exc:
             logger.warning("upstream LLM unreachable: %s", type(exc).__name__)
             return error_response(502, f"Upstream LLM unreachable ({type(exc).__name__})", "upstream_unreachable", headers)
         if resp.status_code != 200:
+            if stream:
+                await resp.aread()
+                await resp.aclose()
             return _upstream_error(resp, headers)
+        if stream:
+
+            async def events():
+                try:
+                    async for event in restore_sse(resp.aiter_lines(), session_id, store, redacted.sent, redacted.counts):
+                        yield event
+                finally:
+                    await resp.aclose()
+
+            return StreamingResponse(
+                events(), media_type="text/event-stream", headers={**headers, "Cache-Control": "no-cache"}
+            )
         try:
             data = resp.json()
         except ValueError:
