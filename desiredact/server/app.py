@@ -3,6 +3,10 @@
 * ``GET  /health``    liveness, configured model, whether an API key is set.
 * ``POST /redact``    ``{session_id, text, entities?}`` -> clean text + entity records (extension).
 * ``POST /restore``   ``{session_id, text, expected?}`` -> text with real values + restore report.
+* ``POST /v1/chat/completions``  OpenAI-compatible gateway: redact all messages, forward to the
+  upstream LLM (Groq; key and model from ``.env``), restore the reply. The session id comes from
+  the ``X-Session-Id`` header; without one a new session is created. The id is always returned
+  in the ``X-Session-Id`` response header.
 
 Run: ``uvicorn desiredact.server.app:app --port 8000``.
 
@@ -17,11 +21,16 @@ expected tokens that never appeared (missing) and token-shaped text the session 
 
 from __future__ import annotations
 
+import json
 import logging
+import uuid
 from collections import Counter
+from contextlib import asynccontextmanager
 from typing import Dict, List, Optional
 
+import httpx
 from fastapi import FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -31,6 +40,7 @@ from ..core.redact import redact
 from ..core.restore import RestoreReport, restore_with_report
 from ..core.vault import VaultStore, default_store
 from .config import Settings
+from .gateway import InvalidChatRequest, redact_chat_request, report_payload, restore_completion, summarize
 
 logger = logging.getLogger(__name__)
 
@@ -80,13 +90,55 @@ def report_headers(report: RestoreReport) -> Dict[str, str]:
     }
 
 
-def create_app(settings: Optional[Settings] = None, store: Optional[VaultStore] = None) -> FastAPI:
+MISSING_KEY_MESSAGE = (
+    "GROQ_API_KEY is not set. Copy .env.example to .env, put your Groq API key in it and restart "
+    "the server. (/redact and /restore work without a key.)"
+)
+
+
+def _upstream_error(resp: httpx.Response, headers: Dict[str, str]) -> JSONResponse:
+    """Pass an upstream error through with its status; never log its body."""
+    logger.warning("upstream LLM returned HTTP %d", resp.status_code)
+    try:
+        body = resp.json()
+    except ValueError:
+        body = None
+    if isinstance(body, dict) and isinstance(body.get("error"), dict):
+        return JSONResponse(body, status_code=resp.status_code, headers=headers)
+    return error_response(
+        502, f"Upstream LLM returned HTTP {resp.status_code}", "upstream_error", headers
+    )
+
+
+def create_app(
+    settings: Optional[Settings] = None,
+    store: Optional[VaultStore] = None,
+    transport: Optional[httpx.AsyncBaseTransport] = None,
+) -> FastAPI:
+    """``transport`` replaces the network for the upstream LLM (tests use ``httpx.MockTransport``)."""
     settings = settings if settings is not None else Settings.from_env()
     store = store if store is not None else default_store
 
-    app = FastAPI(title="DesiRedact", version="0.1.0", summary="Indian PII shield for LLM chats")
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        yield
+        client = getattr(app.state, "http", None)
+        if client is not None:
+            await client.aclose()
+
+    app = FastAPI(title="DesiRedact", version="0.1.0", summary="Indian PII shield for LLM chats", lifespan=lifespan)
     app.state.settings = settings
     app.state.store = store
+    app.state.http = None
+
+    def upstream() -> httpx.AsyncClient:
+        if app.state.http is None:
+            app.state.http = httpx.AsyncClient(
+                base_url=settings.groq_base_url,
+                timeout=httpx.Timeout(settings.upstream_timeout, connect=10.0),
+                transport=transport,
+            )
+        return app.state.http
     app.add_middleware(
         CORSMiddleware,
         allow_origin_regex=CORS_ORIGIN_REGEX,
@@ -135,6 +187,42 @@ def create_app(settings: Optional[Settings] = None, store: Optional[VaultStore] 
             {"session_id": req.session_id, "text": report.text, **report_dict(report)},
             headers=report_headers(report),
         )
+
+    @app.post("/v1/chat/completions")
+    async def chat_completions(request: Request):
+        session_id = (request.headers.get(SESSION_HEADER) or "").strip() or uuid.uuid4().hex
+        headers = {SESSION_HEADER: session_id}
+        if len(session_id) > 256:
+            return error_response(400, f"{SESSION_HEADER} must be at most 256 characters", "invalid_session_id")
+        if not settings.groq_api_key:
+            logger.error("chat: GROQ_API_KEY is not set")
+            return error_response(500, MISSING_KEY_MESSAGE, "missing_api_key", headers)
+        try:
+            body = json.loads(await request.body())
+            redacted = await run_in_threadpool(redact_chat_request, body, session_id, store)
+        except ValueError as exc:  # bad JSON or InvalidChatRequest
+            message = str(exc) if isinstance(exc, InvalidChatRequest) else "Request body is not valid JSON"
+            return error_response(400, message, "invalid_request", headers)
+
+        payload = redacted.body
+        payload["model"] = settings.groq_model
+        auth = {"Authorization": f"Bearer {settings.groq_api_key}"}
+        try:
+            resp = await upstream().post("/chat/completions", json=payload, headers=auth)
+        except httpx.HTTPError as exc:
+            logger.warning("upstream LLM unreachable: %s", type(exc).__name__)
+            return error_response(502, f"Upstream LLM unreachable ({type(exc).__name__})", "upstream_unreachable", headers)
+        if resp.status_code != 200:
+            return _upstream_error(resp, headers)
+        try:
+            data = resp.json()
+        except ValueError:
+            return error_response(502, "Upstream LLM returned invalid JSON", "upstream_error", headers)
+
+        report = restore_completion(data, session_id, store, expected=redacted.sent)
+        data["desiredact"] = report_payload(session_id, redacted.sent, report)
+        logger.info("chat: %s", summarize(redacted.counts, report))
+        return JSONResponse(data, headers={**headers, **report_headers(report)})
 
     return app
 
