@@ -6,8 +6,11 @@ LLMs repeat, reorder and slightly reformat tokens. Accepted forms of ``[PAN_1]``
   ``[PAN_1]``  ``[ PAN_1 ]``  ``[pan_1]``  ``[PAN 1]``  ``[PAN-1]``  ``[PAN_01]``
   ``<PAN_1>``  ``{PAN_1}``  ``{{PAN_1}}``  and Markdown-escaped ``\\[PAN\\_1\\]``;
   multi-word labels may change their inner separator: ``[BANK ACCOUNT_1]``;
-* bare, only with an underscore (escaped or not): ``PAN_1``, ``PAN\\_1``. Bare ``PAN 1`` is
-  left alone, since such text occurs naturally.
+* bare, only upper-case and with an underscore (escaped or not): ``PAN_1``, ``PAN\\_1``.
+  Bare ``PAN 1`` and lower-case ``pan_1`` are left alone: such text occurs naturally, and in
+  code ``phone_1`` / ``self.pan_1`` are identifiers the LLM made up.
+
+Tokens inside Markdown code (fenced, indented, inline) are restored like any other text.
 
 Only labels and numbers that exist in the session's vault are replaced; anything else
 (``[PAN_9]``, ``[FOO_1]``) is left as it is. Token-shaped text the *user* typed never reaches
@@ -50,7 +53,9 @@ def _token_pattern(labels: Iterable[str]) -> re.Pattern:
     lab = _label_regex(labels)
     return re.compile(
         rf"{_OPEN}\s*({lab}){_BRACKET_SEP}(\d{{1,6}})\s*{_CLOSE}"
-        rf"|(?<![A-Za-z0-9_\\])({lab}){_BARE_SEP}(\d{{1,6}})(?![0-9A-Za-z])",
+        # bare form: label must be upper-case as issued, so code identifiers the LLM invents
+        # (phone_1, self.pan_1) are not overwritten with real values
+        rf"|(?<![A-Za-z0-9_\\])(?-i:({lab})){_BARE_SEP}(\d{{1,6}})(?![0-9A-Za-z])",
         re.IGNORECASE,
     )
 

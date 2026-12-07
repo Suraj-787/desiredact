@@ -52,7 +52,7 @@ def test_all_restorable_forms_are_escaped(store, literal):
 
 @pytest.mark.parametrize(
     "text",
-    ["[NAME]", "PAN 1", "[FOO_1]", "Step_1", "PAN_1x", "COMPANY_PAN_1", "[PAN]"],
+    ["[NAME]", "PAN 1", "[FOO_1]", "Step_1", "PAN_1x", "COMPANY_PAN_1", "[PAN]", "phone_1 = 3"],
 )
 def test_non_token_text_not_escaped(store, text):
     # restore() could never match these, so there is nothing to escape

@@ -30,7 +30,7 @@ def store():
     [
         "[PAN_1]", "[ PAN_1 ]", "[pan_1]", "[Pan_1]", "[PAN 1]", "[PAN-1]", "[PAN _ 1]",
         "[PAN_01]", "<PAN_1>", "{PAN_1}", "{{PAN_1}}", "{{ PAN_1 }}", r"\[PAN\_1\]",
-        "PAN_1", r"PAN\_1", "pan_1",
+        "PAN_1", r"PAN\_1",
     ],
 )
 def test_variants(store, variant):
@@ -60,7 +60,7 @@ def test_surroundings_kept(store, text, expected):
 
 
 def test_repeated_and_reordered(store):
-    text = "Pay [UPI_1]. PAN: [PAN_1]. Again, PAN [PAN_1] and UPI upi_1."
+    text = "Pay [UPI_1]. PAN: [PAN_1]. Again, PAN [PAN_1] and UPI UPI_1."
     assert restore(text, "s", store) == f"Pay {UPI}. PAN: {PAN}. Again, PAN {PAN} and UPI {UPI}."
 
 
@@ -79,6 +79,8 @@ def test_repeated_and_reordered(store):
         "XPAN_1",  # part of a longer word
         "COMPANY_PAN_1",
         "PAN_1x",
+        "pan_1",  # bare lower-case: likely an identifier
+        "Pan_1",
         "Step 1: open the PAN card page",
         "",
     ],
