@@ -14,14 +14,16 @@ from desiredact.server.config import Settings
 MODEL = "test-model"
 
 
-def completion(content: str, n: int = 1) -> dict:
+def completion(content: str, n: int = 1, reasoning: Optional[str] = None) -> dict:
     return {
         "id": "chatcmpl-test",
         "object": "chat.completion",
         "created": 1765000000,
         "model": MODEL,
         "choices": [
-            {"index": i, "message": {"role": "assistant", "content": content}, "finish_reason": "stop"}
+            {"index": i, "message": {"role": "assistant", "content": content,
+                                     **({"reasoning": reasoning} if reasoning is not None else {})},
+             "finish_reason": "stop"}
             for i in range(n)
         ],
         "usage": {"prompt_tokens": 10, "completion_tokens": 10, "total_tokens": 20},
@@ -83,6 +85,13 @@ class FakeGroq:
         return json.dumps(self.requests)
 
 
-def make_app(fake: FakeGroq, key: Optional[str] = "gsk_test", store: Optional[VaultStore] = None):
-    settings = Settings(groq_api_key=key, groq_model=MODEL, groq_base_url="https://groq.test/openai/v1")
+def make_app(
+    fake: FakeGroq,
+    key: Optional[str] = "gsk_test",
+    store: Optional[VaultStore] = None,
+    model: str = MODEL,
+    reasoning_mode: str = "drop",
+):
+    settings = Settings(groq_api_key=key, groq_model=model, groq_base_url="https://groq.test/openai/v1",
+                        reasoning_mode=reasoning_mode)
     return create_app(settings, store=store or VaultStore(), transport=httpx.MockTransport(fake.handler))

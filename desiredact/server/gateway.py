@@ -6,6 +6,12 @@
   only ``text`` parts are touched.
 * The reply's ``message.content`` of every choice is restored. The restore report's ``expected``
   tokens are all tokens sent in this request.
+* Reasoning text (``message.reasoning`` / ``delta.reasoning``, or ``reasoning_content`` on other
+  OpenAI-compatible servers) follows ``REASONING_MODE``: ``drop`` removes it, ``restore``
+  restores it like content, ``keep`` leaves it as received. In ``drop`` mode a gpt-oss request
+  also gets ``include_reasoning: false`` so Groq does not generate the field at all. The restore
+  report covers ``content`` only. A ``reasoning`` string in a history message is redacted like
+  its content.
 * Streaming (``stream: true``): each SSE chunk's ``delta.content`` goes through a
   ``StreamRestorer`` per choice, which holds back a token split across chunks until it is
   complete. A choice's held text is flushed into its ``finish_reason`` chunk; anything still held
@@ -30,6 +36,34 @@ from ..core.stream import StreamRestorer
 from ..core.vault import VaultStore
 
 logger = logging.getLogger(__name__)
+
+
+REASONING_FIELDS = ("reasoning", "reasoning_content")
+
+
+def supports_include_reasoning(model: str) -> bool:
+    """Groq: ``include_reasoning`` is the reasoning switch for gpt-oss models, which do not
+    support ``reasoning_format`` (https://console.groq.com/docs/reasoning)."""
+    return "gpt-oss" in model.lower()
+
+
+def apply_reasoning_mode(payload: Dict[str, Any], model: str, mode: str) -> None:
+    """In ``drop`` mode, ask a gpt-oss model not to return reasoning at all. The two parameters
+    are mutually exclusive on Groq, so a client's ``reasoning_format`` is removed."""
+    if mode == "drop" and supports_include_reasoning(model):
+        payload.pop("reasoning_format", None)
+        payload["include_reasoning"] = False
+
+
+def _apply_to_reasoning(obj: Dict[str, Any], mode: str, fix) -> None:
+    """Drop, ``fix`` (restore) or keep each reasoning field of a message / delta."""
+    for key in REASONING_FIELDS:
+        if key not in obj or mode == "keep":
+            continue
+        if mode == "drop":
+            del obj[key]
+        elif isinstance(obj[key], str):
+            obj[key] = fix(key, obj[key])
 
 
 class InvalidChatRequest(ValueError):
@@ -77,6 +111,9 @@ def redact_chat_request(body: Any, session_id: str, store: VaultStore) -> Redact
             msg["content"] = parts
         elif content is not None:
             raise InvalidChatRequest(f"messages[{i}].content must be a string, a list of parts or null")
+        for key in REASONING_FIELDS:  # a client may send earlier reasoning back as history
+            if isinstance(msg.get(key), str):
+                msg[key] = _redact_text(msg[key], session_id, store, out)
         clean_messages.append(msg)
     out.body["messages"] = clean_messages
     return out
@@ -93,15 +130,25 @@ def merge_reports(reports: Iterable[RestoreReport], expected: List[str], text: s
     return RestoreReport(text, restored, [t for t in expected if t not in seen], unknown)
 
 
-def restore_completion(data: Dict[str, Any], session_id: str, store: VaultStore, expected: List[str]) -> RestoreReport:
-    """Restore ``choices[*].message.content`` in place; returns the merged report."""
+def restore_completion(
+    data: Dict[str, Any],
+    session_id: str,
+    store: VaultStore,
+    expected: List[str],
+    reasoning_mode: str = "drop",
+) -> RestoreReport:
+    """Restore ``choices[*].message.content`` in place and apply ``reasoning_mode`` to the
+    message's reasoning; returns the merged report (content only)."""
     reports = []
     for choice in data.get("choices") or []:
         message = choice.get("message") if isinstance(choice, dict) else None
-        if isinstance(message, dict) and isinstance(message.get("content"), str):
+        if not isinstance(message, dict):
+            continue
+        if isinstance(message.get("content"), str):
             report = restore_with_report(message["content"], session_id, store, expected=expected)
             message["content"] = report.text
             reports.append(report)
+        _apply_to_reasoning(message, reasoning_mode, lambda _key, text: restore_with_report(text, session_id, store).text)
     return merge_reports(reports, expected)
 
 

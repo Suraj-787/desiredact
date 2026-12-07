@@ -69,6 +69,16 @@ Where the report appears:
 across chunks (`[PA` + `N_1]`) is held back until it is complete. Whatever is still held when the
 stream ends is flushed.
 
+**Reasoning models.** Groq's gpt-oss models return a `reasoning` field next to `content`.
+`REASONING_MODE` in `.env` decides what happens to it:
+
+- `drop` (default): the field is removed. For gpt-oss models the gateway also sends
+  `include_reasoning: false`, so Groq does not generate it.
+- `restore`: real values are put back, as in `content`.
+- `keep`: the field is passed on as received, with the tokens still in it.
+
+The restore report covers `content` only.
+
 **Privacy.** The server never logs request or response bodies, only entity types, counts and
 token names. CORS allows only `chrome-extension://` origins and `localhost`.
 

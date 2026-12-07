@@ -42,6 +42,7 @@ from ..core.vault import VaultStore, default_store
 from .config import Settings
 from .gateway import (
     InvalidChatRequest,
+    apply_reasoning_mode,
     redact_chat_request,
     report_payload,
     restore_completion,
@@ -213,6 +214,7 @@ def create_app(
 
         payload = redacted.body
         payload["model"] = settings.groq_model
+        apply_reasoning_mode(payload, settings.groq_model, settings.reasoning_mode)
         auth = {"Authorization": f"Bearer {settings.groq_api_key}"}
         stream = payload.get("stream") is True
         try:
@@ -243,7 +245,7 @@ def create_app(
         except ValueError:
             return error_response(502, "Upstream LLM returned invalid JSON", "upstream_error", headers)
 
-        report = restore_completion(data, session_id, store, expected=redacted.sent)
+        report = restore_completion(data, session_id, store, expected=redacted.sent, reasoning_mode=settings.reasoning_mode)
         data["desiredact"] = report_payload(session_id, redacted.sent, report)
         logger.info("chat: %s", summarize(redacted.counts, report))
         return JSONResponse(data, headers={**headers, **report_headers(report)})
