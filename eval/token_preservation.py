@@ -147,26 +147,35 @@ class RecordingTransport(httpx.AsyncBaseTransport):
 
 
 def live(cases: list[dict], out: Path, url: str | None, delay: float) -> int:
+    from desiredact.core.vault import VaultStore
+
+    if url:
+        with httpx.Client(base_url=url, timeout=120) as client:
+            return run_live(client, cases, out, delay, None, f"running server at {url}")
+
+    from fastapi.testclient import TestClient
+
+    from desiredact.server.app import create_app
+    from desiredact.server.config import Settings
+
+    settings = Settings.from_env()
+    if not settings.groq_api_key:
+        print("GROQ_API_KEY is not set (.env). Nothing sent.")
+        return 2
+    rec_transport = RecordingTransport()
+    app = create_app(settings=settings, store=VaultStore(), transport=rec_transport)
+    # `with` runs the app's lifespan: one upstream client on one event loop for all requests.
+    with TestClient(app) as client:
+        return run_live(client, cases, out, delay, rec_transport,
+                        f"in-process gateway, model {settings.groq_model}")
+
+
+def run_live(client, cases: list[dict], out: Path, delay: float,
+             rec_transport: "RecordingTransport | None", where: str) -> int:
     from desiredact.core.redact import redact
     from desiredact.core.vault import VaultStore
 
     probe_store = VaultStore()
-    rec_transport = None
-    if url:
-        client = httpx.Client(base_url=url, timeout=120)
-    else:
-        from fastapi.testclient import TestClient
-
-        from desiredact.server.app import create_app
-        from desiredact.server.config import Settings
-
-        settings = Settings.from_env()
-        if not settings.groq_api_key:
-            print("GROQ_API_KEY is not set (.env). Nothing sent.")
-            return 2
-        rec_transport = RecordingTransport()
-        client = TestClient(create_app(settings=settings, store=VaultStore(), transport=rec_transport))
-
     rows, raw = [], []
     for c in cases:
         _, recs = redact(c["prompt"], uuid.uuid4().hex, store=probe_store)  # same detector, own vault
@@ -212,9 +221,8 @@ def live(cases: list[dict], out: Path, url: str | None, delay: float) -> int:
         for lab, ok in r["per_label"]:
             by_label[lab][0] += ok
             by_label[lab][1] += 1
-    model = "running server at " + url if url else f"in-process gateway, model {settings.groq_model}"
     md = ["# Token preservation (live)", "",
-          f"{len(rows)} prompts through the {model}; temperature 0; fresh session per prompt.", "",
+          f"{len(rows)} prompts through the {where}; temperature 0; fresh session per prompt.", "",
           "| Measure | Value |", "|---|---:|",
           f"| Tokens sent | {sent} |",
           f"| Token preservation (restored / sent) | {restored}/{sent} = {restored / sent:.1%} |" if sent else "| Token preservation | – |",
