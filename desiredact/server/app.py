@@ -232,7 +232,10 @@ def create_app(
 
             async def events():
                 try:
-                    async for event in restore_sse(resp.aiter_lines(), session_id, store, redacted.sent, redacted.counts):
+                    async for event in restore_sse(
+                        resp.aiter_lines(), session_id, store, redacted.sent, redacted.counts,
+                        reasoning_mode=settings.reasoning_mode,
+                    ):
                         yield event
                 finally:
                     await resp.aclose()

@@ -28,7 +28,7 @@ import json
 import logging
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import Any, AsyncIterator, Dict, Iterable, List, Optional
+from typing import Any, AsyncIterator, Dict, Iterable, List, Optional, Tuple
 
 from ..core.redact import redact
 from ..core.restore import RestoreReport, restore_with_report
@@ -184,17 +184,33 @@ def _chunk_like(last: Optional[Dict[str, Any]], **fields: Any) -> Dict[str, Any]
     return {**base, **fields}
 
 
+_CHUNK_ENVELOPE = {"id", "object", "created", "model", "system_fingerprint", "choices"}
+
+
 async def restore_sse(
     lines: AsyncIterator[str],
     session_id: str,
     store: VaultStore,
     sent: List[str],
     counts: Optional[Counter] = None,
+    reasoning_mode: str = "drop",
 ) -> AsyncIterator[str]:
-    """Rewrite an upstream SSE stream (as lines) into one with real values restored."""
+    """Rewrite an upstream SSE stream (as lines) into one with real values restored.
+
+    Content and (in ``restore`` mode) every reasoning field of every choice get their own
+    ``StreamRestorer``: the model interleaves them, and a token split in one must not be glued
+    to text of the other. In ``drop`` mode a chunk that carried nothing but reasoning is not
+    forwarded at all."""
     restorers: Dict[int, StreamRestorer] = {}
+    thinking: Dict[Tuple[int, str], StreamRestorer] = {}
     last: Optional[Dict[str, Any]] = None
     error: Optional[str] = None
+
+    def restorer(table, key) -> StreamRestorer:
+        if key not in table:
+            table[key] = StreamRestorer(session_id, store)
+        return table[key]
+
     try:
         async for line in lines:
             if not line.startswith("data:"):
@@ -208,31 +224,52 @@ async def restore_sse(
                 continue
             if not isinstance(chunk, dict):
                 continue
+            only_reasoning_dropped = False
             if isinstance(chunk.get("choices"), list):
                 last = chunk
+                only_reasoning_dropped = bool(chunk["choices"]) and set(chunk) <= _CHUNK_ENVELOPE
                 for choice in chunk["choices"]:
                     if not isinstance(choice, dict):
                         continue
-                    restorer = restorers.setdefault(choice.get("index", 0), StreamRestorer(session_id, store))
+                    index = choice.get("index", 0)
                     delta = choice.get("delta")
                     if not isinstance(delta, dict):
                         delta = choice["delta"] = {}
+                    had_reasoning = any(k in delta for k in REASONING_FIELDS)
                     if isinstance(delta.get("content"), str):
-                        delta["content"] = restorer.feed(delta["content"])
-                    if choice.get("finish_reason") is not None:
-                        tail = restorer.flush()
+                        delta["content"] = restorer(restorers, index).feed(delta["content"])
+                    else:
+                        restorer(restorers, index)  # every choice gets a report entry
+                    _apply_to_reasoning(
+                        delta, reasoning_mode, lambda key, text: restorer(thinking, (index, key)).feed(text)
+                    )
+                    finished = choice.get("finish_reason") is not None
+                    if finished:
+                        tail = restorers[index].flush()
                         if tail:
                             delta["content"] = (delta.get("content") or "") + tail
+                        for (i, key), r in thinking.items():
+                            if i == index and (tail := r.flush()):
+                                delta[key] = (delta.get(key) or "") + tail
+                    if not (had_reasoning and not delta and not finished):
+                        only_reasoning_dropped = False
+            if only_reasoning_dropped:
+                continue
             yield sse(chunk)  # also passes upstream error events through
     except Exception as exc:  # the upstream connection broke mid-stream
         error = type(exc).__name__
         logger.warning("upstream stream failed: %s", error)
 
-    tails = {i: r.flush() for i, r in sorted(restorers.items())}
-    tails = {i: t for i, t in tails.items() if t}
+    tails: Dict[int, Dict[str, str]] = {}
+    for (index, key), r in sorted(thinking.items()):
+        if t := r.flush():
+            tails.setdefault(index, {})[key] = t
+    for index, r in sorted(restorers.items()):
+        if t := r.flush():
+            tails.setdefault(index, {})["content"] = t
     if tails:
         yield sse(_chunk_like(last, choices=[
-            {"index": i, "delta": {"content": t}, "finish_reason": None} for i, t in tails.items()
+            {"index": i, "delta": d, "finish_reason": None} for i, d in sorted(tails.items())
         ]))
     if error:
         yield sse({"error": {"message": f"Upstream stream failed ({error})", "type": "server_error",

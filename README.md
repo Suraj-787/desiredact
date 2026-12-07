@@ -70,7 +70,7 @@ across chunks (`[PA` + `N_1]`) is held back until it is complete. Whatever is st
 stream ends is flushed.
 
 **Reasoning models.** Groq's gpt-oss models return a `reasoning` field next to `content`.
-`REASONING_MODE` in `.env` decides what happens to it:
+`REASONING_MODE` in `.env` decides what happens to it, in normal and streamed responses:
 
 - `drop` (default): the field is removed. For gpt-oss models the gateway also sends
   `include_reasoning: false`, so Groq does not generate it.

@@ -129,3 +129,105 @@ def test_reasoning_content_field_too(analyzer, mode, expected):
     data["choices"][0]["message"]["reasoning_content"] = "PAN [PAN_1]"
     _, client = app_with(mode, reply=lambda body: httpx.Response(200, json=data))
     assert chat(client).json()["choices"][0]["message"].get("reasoning_content") == expected
+
+
+# --- streaming ----------------------------------------------------------------------------
+
+import json  # noqa: E402
+
+from .server_fakes import sse_bytes  # noqa: E402
+
+RESTORED_REASONING = "The user gave PAN ABCPK1234F and UPI ritvik@okhdfcbank; keep both placeholders verbatim."
+RESTORED_CONTENT = "Refund for PAN ABCPK1234F to ritvik@okhdfcbank."
+
+
+def chunk(delta, finish=None, index=0):
+    return {"id": "chatcmpl-test", "object": "chat.completion.chunk", "created": 1765000000, "model": GPT_OSS,
+            "choices": [{"index": index, "delta": delta, "finish_reason": finish}]}
+
+
+def stream_reply(chunks):
+    return lambda body: httpx.Response(200, headers={"content-type": "text/event-stream"}, content=sse_bytes(chunks))
+
+
+def reasoning_then_content(reasoning_pieces, content_pieces):
+    return (
+        [chunk({"role": "assistant", "content": ""})]
+        + [chunk({"reasoning": p}) for p in reasoning_pieces]
+        + [chunk({"content": p}) for p in content_pieces]
+        + [chunk({}, finish="stop")]
+    )
+
+
+def parse(resp):
+    events = [e[len("data: "):] for e in resp.text.split("\n\n") if e.startswith("data: ")]
+    assert events[-1] == "[DONE]"
+    chunks = [json.loads(e) for e in events[:-1]]
+    text = {"content": "", "reasoning": ""}
+    for c in chunks:
+        for ch in c.get("choices", []):
+            for key in text:
+                text[key] += ch["delta"].get(key) or ""
+    return text, chunks
+
+
+def stream_chat(mode, chunks):
+    _, client = app_with(mode, reply=stream_reply(chunks))
+    return parse(chat(client, stream=True))
+
+
+def test_stream_drop(analyzer):
+    chunks = reasoning_then_content([REASONING[:20], REASONING[20:]], [CONTENT[:15], CONTENT[15:]])
+    text, out = stream_chat("drop", chunks)
+    assert text == {"content": RESTORED_CONTENT, "reasoning": ""}
+    assert not any("reasoning" in ch["delta"] for c in out for ch in c.get("choices", []))
+    # the two reasoning-only chunks are not forwarded as empty deltas
+    assert len(out) == len(chunks) - 2 + 1  # + report chunk
+
+
+def test_stream_restore_split_at_every_position(analyzer):
+    fake, client = app_with("restore")
+    for i in range(len(REASONING) + 1):
+        fake.reply = stream_reply(reasoning_then_content([REASONING[:i], REASONING[i:]], [CONTENT]))
+        text, _ = parse(chat(client, stream=True))
+        assert text == {"content": RESTORED_CONTENT, "reasoning": RESTORED_REASONING}, f"split at {i}"
+
+
+def test_stream_restore_interleaved_with_content(analyzer):
+    # a token split in the reasoning must not be glued to content arriving in between
+    chunks = [
+        chunk({"role": "assistant", "reasoning": "PAN is [PA"}),
+        chunk({"content": "Refund for [UP"}),
+        chunk({"reasoning": "N_1]"}),
+        chunk({"content": "I_1]."}),
+        chunk({}, finish="stop"),
+    ]
+    text, _ = stream_chat("restore", chunks)
+    assert text == {"content": "Refund for ritvik@okhdfcbank.", "reasoning": "PAN is ABCPK1234F"}
+
+
+def test_stream_restore_flushes_held_reasoning_at_finish(analyzer):
+    chunks = [chunk({"reasoning": "the PAN token is PAN_1"}), chunk({"content": "ok"}), chunk({}, finish="stop")]
+    text, out = stream_chat("restore", chunks)
+    assert text["reasoning"] == "the PAN token is ABCPK1234F"
+    finish = [c for c in out if c.get("choices") and c["choices"][0]["finish_reason"] == "stop"][0]
+    assert finish["choices"][0]["delta"]["reasoning"] == "ABCPK1234F"
+
+
+def test_stream_restore_flushes_reasoning_when_stream_breaks_off(analyzer):
+    chunks = [chunk({"reasoning": "PAN_1"})]  # no finish_reason, no content
+    text, _ = stream_chat("restore", chunks)
+    assert text == {"content": "", "reasoning": "ABCPK1234F"}
+
+
+def test_stream_keep(analyzer):
+    chunks = reasoning_then_content([REASONING[:20], REASONING[20:]], [CONTENT])
+    text, _ = stream_chat("keep", chunks)
+    assert text == {"content": RESTORED_CONTENT, "reasoning": REASONING}
+
+
+def test_stream_report_counts_content_only(analyzer):
+    chunks = reasoning_then_content(["[PAN_1] [PAN_9]"], ["[UPI_1]"])
+    _, out = stream_chat("restore", chunks)
+    report = out[-1]["desiredact"]
+    assert (report["restored"], report["missing"], report["unknown"]) == (["[UPI_1]"], ["[PAN_1]"], [])
