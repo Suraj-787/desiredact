@@ -8,25 +8,68 @@ raw value.
 Token-shaped text in the user's own message (``[PAN_1]``, ``PAN_1``, ``[ pan 1 ]`` ...) is
 escaped: it is stored in the vault as a ``LITERAL`` and sent as ``[LITERAL_N]``. Otherwise a
 literal ``[PAN_1]`` would come back from restore() as the session's real PAN.
+
+Session recall: values the session has already redacted are found again by exact match, before
+the analyzer runs. A restored reply that is sent back as history puts values in new contexts
+("please credit 50100234567890" has no "a/c" cue), where context-gated recognizers rightly stay
+silent; recall keeps those values redacted, under the same tokens as the first turn.
+
+Precedence when spans overlap: literal > recalled value > fresh detection.
 """
 
 from __future__ import annotations
 
 import logging
 from dataclasses import asdict, dataclass
+import re
 from typing import Iterable, List, Optional, Tuple
 
 from presidio_analyzer import RecognizerResult
 
 from .engine import analyze
 from .restore import token_like_pattern
-from .vault import LITERAL, VaultStore, default_store
+from .vault import LITERAL, Vault, VaultStore, default_store
 
 logger = logging.getLogger(__name__)
 
 
+_MIN_RECALL_LEN = 3
+
+
 def _overlaps(a: RecognizerResult, b: RecognizerResult) -> bool:
     return a.start < b.end and b.start < a.end
+
+
+def _recall_pattern(entity_type: str, value: str) -> Optional[re.Pattern]:
+    """Exact-match pattern for a known value, bounded so it never matches inside a longer
+    word, number, e-mail or UPI id. PERSON is matched as typed or title-cased (case-sensitive),
+    so a known "Ram" does not match "RAM"; other types ignore case (PAN, IFSC, e-mail ...)."""
+    value = value.strip()
+    if len(value) < _MIN_RECALL_LEN:
+        return None
+    bounds = r"(?<![\w@.\-+])({})(?![\w@]|[.\-]\w)"
+    if entity_type == "PERSON":
+        forms = sorted({value, value.title()}, key=len, reverse=True)
+        return re.compile(bounds.format("|".join(re.escape(f) for f in forms)))
+    return re.compile(bounds.format(re.escape(value)), re.IGNORECASE)
+
+
+def _recalled(text: str, vault: Vault, entities: Optional[Iterable[str]]) -> List[RecognizerResult]:
+    """Spans of values already in the session vault; longest first wins among overlaps."""
+    wanted = set(entities) if entities is not None else None
+    spans: List[RecognizerResult] = []
+    for _, entity_type, value in vault.entries():
+        if entity_type == LITERAL or (wanted is not None and entity_type not in wanted):
+            continue
+        pattern = _recall_pattern(entity_type, value)
+        if pattern is None:
+            continue
+        spans.extend(RecognizerResult(entity_type, m.start(), m.end(), 1.0) for m in pattern.finditer(text))
+    chosen: List[RecognizerResult] = []
+    for r in sorted(spans, key=lambda r: (-(r.end - r.start), r.start)):
+        if not any(_overlaps(r, c) for c in chosen):
+            chosen.append(r)
+    return chosen
 
 
 @dataclass(frozen=True)
@@ -57,9 +100,11 @@ def redact(
     literals = [
         RecognizerResult(LITERAL, m.start(), m.end(), 1.0) for m in token_like_pattern().finditer(text)
     ]
+    recalled = [r for r in _recalled(text, vault, entities) if not any(_overlaps(r, x) for x in literals)]
+    claimed = literals + recalled
     found = analyze(text, entities=entities, score_threshold=score_threshold)
     results = sorted(
-        literals + [r for r in found if not any(_overlaps(r, lit) for lit in literals)],
+        claimed + [r for r in found if not any(_overlaps(r, c) for c in claimed)],
         key=lambda r: r.start,
     )
 

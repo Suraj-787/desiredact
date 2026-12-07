@@ -103,6 +103,7 @@ class Vault:
         self._lock = threading.Lock()
         self._token_by_key: Dict[Tuple[str, str], str] = {}
         self._value_by_token: Dict[str, str] = {}
+        self._entity_by_token: Dict[str, str] = {}
         self._counters: Dict[str, int] = {}
 
     def tokenize(self, entity_type: str, value: str) -> str:
@@ -117,6 +118,7 @@ class Vault:
                 token = format_token(label, n)
                 self._token_by_key[key] = token
                 self._value_by_token[token] = value
+                self._entity_by_token[token] = entity_type
             return token
 
     def value(self, token: str) -> Optional[str]:
@@ -128,6 +130,11 @@ class Vault:
         with self._lock:
             return list(self._value_by_token)
 
+    def entries(self) -> List[Tuple[str, str, str]]:
+        """(token, entity_type, value) for every stored value. Internal: holds raw values."""
+        with self._lock:
+            return [(t, self._entity_by_token[t], v) for t, v in self._value_by_token.items()]
+
     def labels(self) -> List[str]:
         with self._lock:
             return list(self._counters)
@@ -136,6 +143,7 @@ class Vault:
         with self._lock:
             self._token_by_key.clear()
             self._value_by_token.clear()
+            self._entity_by_token.clear()
             self._counters.clear()
 
     def __len__(self) -> int:
