@@ -144,3 +144,12 @@ def test_settings_from_env(monkeypatch):
     assert s.groq_base_url == "http://localhost:9999/v1"
     monkeypatch.setenv("GROQ_API_KEY", "gsk_secret")
     assert "gsk_secret" not in repr(Settings.from_env(dotenv=False))
+
+
+def test_default_model_matches_env_example():
+    import re
+    from pathlib import Path
+
+    example = Path(__file__).resolve().parents[1] / ".env.example"
+    model = re.search(r"^GROQ_MODEL=(.*)$", example.read_text(), re.M).group(1).strip()
+    assert model == DEFAULT_MODEL == "openai/gpt-oss-120b"
