@@ -93,3 +93,13 @@ def test_records_and_logs_hold_no_raw_values(store, caplog):
     assert caplog.records  # debug logging did run
     for raw in RAW:
         assert raw not in dumped
+
+
+def test_no_raw_values_in_any_logger_at_debug(store, caplog):
+    """Root at DEBUG: Presidio's own loggers (context enhancer) must not leak the text either."""
+    text = "I am Ritvik Sharma, PAN ABCPK1234F, UPI ritvik@okhdfcbank, mobile +91 98765 43210"
+    caplog.set_level(logging.DEBUG)
+    redact(text, sid(), store)
+    assert caplog.records
+    for raw in RAW + ["abcpk1234f", "sharma"]:
+        assert raw not in caplog.text

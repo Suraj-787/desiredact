@@ -45,6 +45,17 @@ from .recognizers import (
 
 logger = logging.getLogger(__name__)
 
+
+def _drop_below_warning(record: logging.LogRecord) -> bool:
+    return record.levelno >= logging.WARNING
+
+
+# Presidio's DEBUG/INFO records include the analysed text (e.g. the context enhancer logs
+# "Context list is: <tokens around the match>", raw values included). A filter, unlike a level,
+# still holds when an application turns on DEBUG logging for everything.
+for _name in ("presidio-analyzer", "decision_process"):
+    logging.getLogger(_name).addFilter(_drop_below_warning)
+
 SPACY_MODEL = "en_core_web_lg"
 DEFAULT_SCORE_THRESHOLD = 0.5
 # Presidio's default is 0.35; see docs/decisions.md (D1) for why we use 0.4.
