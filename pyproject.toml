@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "faker"]
+dev = ["pytest", "faker", "matplotlib"]
 
 [tool.setuptools.packages.find]
 include = ["desiredact*"]
