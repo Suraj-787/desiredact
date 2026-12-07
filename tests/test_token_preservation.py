@@ -36,18 +36,38 @@ def test_live_without_key_sends_nothing(no_network, monkeypatch, tmp_path, capsy
     assert not any(tmp_path.iterdir())
 
 
-def test_score_case():
+def test_score_case_counts_undetected_values_as_leaked():
     case = {"id": "x", "planted": [{"label": "IN_PAN", "text": "ABCPK1234F"},
                                    {"label": "UPI_ID", "text": "ritu.s@ybl"},
                                    {"label": "PERSON", "text": "Ritu"}]}
-    redacted = {"ABCPK1234F", "ritu.s@ybl"}  # the name was not detected
+    redacted = {"ABCPK1234F", "ritu.s@ybl"}  # the name was not detected, so it went upstream
     row = tp.score_case(case, sent=["[PAN_1]", "[UPI_1]"], restored=["[PAN_1]"],
                         reply="PAN ABCPK1234F, UPI [UPI_1]", redacted=redacted,
-                        upstream_body='{"content": "PAN [PAN_1], UPI [UPI_1], Ritu"}')
+                        upstream_bodies=['{"messages": [{"content": "PAN [PAN_1], UPI [UPI_1], Ritu"}]}'])
     assert (row["sent"], row["restored"]) == (2, 1)
     assert (row["planted"], row["planted_redacted"], row["planted_in_reply"]) == (3, 2, 1)
-    assert row["leaked_upstream"] == 0 and row["leftover_tokens"] == 1
-    assert row["per_label"] == [("IN_PAN", True), ("UPI_ID", False)]
+    assert row["leaked_upstream"] == 1 and row["leaked_although_redacted"] == 0
+    assert [(v["label"], v["leaked"]) for v in row["values"]] == [("IN_PAN", False), ("UPI_ID", False), ("PERSON", True)]
+    assert row["leftover_tokens"] == 1
+
+
+@pytest.mark.parametrize("value, body", [
+    ("AP 07 A 9287", "the car ap07a9287 hit me"),             # case and spaces
+    ("+91 98450 12345", "call 98450-12345"),                  # +91 and dashes
+    ("98450 12345", "call +919845012345"),                    # +91 only in the body
+    ("(+91) 98450-12345", "9845012345"),                      # parentheses
+    ("प्रिया शर्मा", "\u092a\u094d\u0930\u093f\u092f\u093e \u0936\u0930\u094d\u092e\u093e"),  # JSON-escaped body
+])
+def test_leak_check_normalises(value, body):
+    import json
+    assert tp.is_leaked(value, [json.dumps({"messages": [{"content": body}]})])
+
+
+def test_leak_check_not_fooled_by_tokens():
+    assert not tp.is_leaked("ABCPK1234F", ['{"messages": [{"content": "PAN [PAN_1]"}]}'])
+    row = tp.score_case({"id": "x", "planted": [{"label": "IN_PAN", "text": "ABCPK1234F"}]}, [], [], "",
+                        set(), None)
+    assert row["leaked_upstream"] is None  # --url: bodies not captured, so not checked
 
 
 def test_live_path_with_echoing_fake_llm(monkeypatch, tmp_path):
@@ -70,7 +90,7 @@ def test_live_path_with_echoing_fake_llm(monkeypatch, tmp_path):
     assert tp.main(["--live", "--out", str(tmp_path), "--delay", "0"]) == 0
     md = (tmp_path / "token_preservation.md").read_text()
     assert "= 100.0%" in md                                    # every token echoed back and restored
-    assert "Planted values seen in upstream requests: 0." in md   # nothing raw went upstream
+    assert "leaked although redacted: 0 (should be 0)" in md   # redacted values never go upstream
     assert "| engaged | 30 |" in md
     assert (tmp_path / "raw_token_preservation.jsonl").exists()
 
@@ -88,9 +108,11 @@ def test_classify_reply(reply, cls):
 
 
 def _row(i, cls, sent, restored, redacted, back):
+    values = [{"label": "IN_PAN", "text": "ABCPK1234F", "redacted": True, "in_reply": k < back, "leaked": False}
+              for k in range(redacted)]
     return {"id": f"tp-{i:02d}", "sent": sent, "restored": restored, "planted": redacted,
             "planted_redacted": redacted, "planted_in_reply": back, "leaked_upstream": 0,
-            "leftover_tokens": 0, "per_label": [("IN_PAN", True)] * back, "class": cls,
+            "leaked_although_redacted": 0, "leftover_tokens": 0, "values": values, "class": cls,
             "class_cue": "" if cls == "engaged" else "cue"}
 
 
@@ -112,3 +134,83 @@ def test_session_ids_do_not_look_like_case_ids():
         sid = tp.new_session_id()
         assert not sid.startswith("tp-")
         assert not any(cid in sid for cid in case_ids)
+
+
+def _echo_transport(monkeypatch):
+    import json
+
+    def echo(request: httpx.Request) -> httpx.Response:
+        user = json.loads(request.content)["messages"][-1]["content"]
+        return httpx.Response(200, json={
+            "id": "x", "object": "chat.completion", "created": 0, "model": "fake",
+            "choices": [{"index": 0, "finish_reason": "stop",
+                         "message": {"role": "assistant", "content": "Sure: " + user}}]})
+
+    def fake_init(self):
+        self._inner = httpx.MockTransport(echo)
+        self.bodies = []
+
+    monkeypatch.setattr(tp.RecordingTransport, "__init__", fake_init)
+
+
+def test_undetected_value_is_reported_as_leaked(analyzer, monkeypatch, tmp_path):
+    """A planted value the detector cannot see must show up as leaked in the live report."""
+    import csv
+    from fastapi.testclient import TestClient
+
+    from desiredact.core.vault import VaultStore
+    from desiredact.server.app import create_app
+
+    undetectable = "QX 7 ZZ 42"  # plate-like, but no Indian format: no recognizer matches it
+    case = {"id": "tp-99", "prompt": f"My PAN is ABCPK1234F and my plate is {undetectable}, write a note",
+            "planted": [{"label": "IN_PAN", "text": "ABCPK1234F"},
+                        {"label": "IN_VEHICLE_REGISTRATION", "text": undetectable}]}
+    _echo_transport(monkeypatch)
+    rec = tp.RecordingTransport()
+    app = create_app(settings=config.Settings(groq_api_key="test"), store=VaultStore(), transport=rec)
+    with TestClient(app) as client:
+        assert tp.run_live(client, [case], tmp_path, 0, rec, "test") == 0
+    assert undetectable in rec.bodies[0], "precondition: pick a value no recognizer detects"
+    row = next(csv.DictReader(open(tmp_path / "token_preservation.csv")))
+    assert (row["planted_redacted"], row["leaked_upstream"], row["leaked_although_redacted"]) == ("1", "1", "0")
+    md = (tmp_path / "token_preservation.md").read_text()
+    assert "**Planted values seen upstream: 1/2.**" in md
+    assert "| IN_VEHICLE_REGISTRATION | 1 | 0 | 1 |" in md
+    assert "- tp-99 IN_VEHICLE_REGISTRATION: `XX 9 XX 99`" in md
+    assert "upstream_bodies" in (tmp_path / "raw_token_preservation.jsonl").read_text()
+
+
+def test_rescore_uses_recorded_bodies_and_keeps_verdicts(no_network, tmp_path):
+    import json
+
+    case = tp.build_cases()[0]
+    pan = next(p["text"] for p in case["planted"] if p["label"] == "IN_PAN")
+    raw = {"id": case["id"], "prompt": case["prompt"], "reply": "ok",
+           "report": {"sent": ["[PAN_1]", "[UPI_1]"], "restored": []},
+           "upstream_bodies": [json.dumps({"messages": [{"content": f"PAN {pan}"}]})],  # PAN went out raw
+           "manual_review": "ok, refusal confirmed"}
+    path = tmp_path / "raw_in.jsonl"
+    path.write_text(json.dumps(raw) + "\n")
+    out = tmp_path / "out"
+    assert tp.main(["--rescore", str(path), "--out", str(out)]) == 0
+    md = (out / "token_preservation.md").read_text()
+    assert "upstream bodies recorded during the run" in md
+    assert "**Planted values seen upstream: 1/2.**" in md
+    assert "ok, refusal confirmed" in md
+    saved = json.loads((out / "raw_token_preservation.jsonl").read_text())
+    assert saved["manual_review"] == "ok, refusal confirmed"
+
+
+def test_rescore_replays_offline_when_bodies_are_missing(no_network, monkeypatch, tmp_path):
+    import json
+
+    monkeypatch.setattr(config.Settings, "from_env", classmethod(lambda cls, dotenv=True: cls(groq_api_key=None)))
+    cases = tp.build_cases()[:2]
+    path = tmp_path / "raw_in.jsonl"
+    path.write_text("".join(json.dumps({"id": c["id"], "prompt": c["prompt"], "reply": "ok",
+                                        "report": {"sent": [], "restored": []}}) + "\n" for c in cases))
+    assert tp.main(["--rescore", str(path), "--out", str(tmp_path)]) == 0
+    md = (tmp_path / "token_preservation.md").read_text()
+    assert "rebuilt by replaying" in md and "leaked although redacted: 0" in md
+    saved = [json.loads(line) for line in (tmp_path / "raw_token_preservation.jsonl").read_text().splitlines()]
+    assert all(len(r["upstream_bodies"]) == 1 for r in saved)

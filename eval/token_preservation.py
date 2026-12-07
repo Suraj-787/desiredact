@@ -3,6 +3,8 @@
     python -m eval.token_preservation            # offline: redact the prompts, no API call
     python -m eval.token_preservation --live     # real gateway + Groq (GROQ_API_KEY from .env)
     python -m eval.token_preservation --live --url http://localhost:8000   # a running server
+    python -m eval.token_preservation --rescore eval/results/raw_token_preservation.jsonl
+                                                 # re-score a saved run offline, no API call
 
 30 prompts, each asking for a reply that has to repeat the planted values (tables, JSON, letters,
 translations, code). Values are synthetic, drawn with eval.generate_dataset's generators.
@@ -14,7 +16,9 @@ test suite can run it.
 Live mode sends every prompt through /v1/chat/completions (fresh session per prompt) and reports:
   * token preservation: tokens restored in the reply / tokens sent (from the gateway's report)
   * correct restoration: redacted planted values that appear verbatim in the final reply
-  * leaks: planted values found in the request that went upstream (in-process mode only; must be 0)
+  * leaks: planted values found in the exact request body that went upstream, checked for EVERY
+    planted value (redacted or not), normalised: case, spaces, dashes, parentheses and +91 ignored.
+    In-process mode only; values the detector missed show up here.
   * leftover tokens: token-shaped text still in the final reply
   * reply class: refused / needs_real_value (the model asks for the actual data) / engaged, from a
     keyword check; preservation is reported for all replies and for engaged replies only, and each
@@ -32,7 +36,7 @@ import re
 import sys
 import time
 import uuid
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 import httpx
@@ -124,22 +128,71 @@ def new_session_id() -> str:
     return f"sess-{uuid.uuid4().hex}"
 
 
+_LEAK_IGNORED = re.compile(r"[\s\-()]")
+
+
+def leak_normalise(s: str) -> str:
+    """Case-folded, without spaces, dashes or parentheses, and without a leading +91 (only a
+    value starts with one; a body is searched for the value, so its own +91 does not matter)."""
+    n = _LEAK_IGNORED.sub("", s.casefold())
+    return n[3:] if n.startswith("+91") else n
+
+
+def body_text(body: str) -> str:
+    """Every string inside a JSON request body (so escapes like \\u0915 or \\n cannot hide a value);
+    the body itself if it is not JSON."""
+    try:
+        data = json.loads(body)
+    except ValueError:
+        return body
+    parts: list[str] = []
+
+    def walk(x) -> None:
+        if isinstance(x, str):
+            parts.append(x)
+        elif isinstance(x, dict):
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+
+    walk(data)
+    return "\n".join(parts)
+
+
+def is_leaked(value: str, upstream_bodies: list[str]) -> bool:
+    needle = leak_normalise(value)
+    return any(needle in leak_normalise(body_text(b)) for b in upstream_bodies)
+
+
 def score_case(case: dict, sent: list[str], restored: list[str], reply: str, redacted: set[str],
-               upstream_body: str | None) -> dict:
-    """Pure scoring of one live exchange."""
+               upstream_bodies: list[str] | None) -> dict:
+    """Pure scoring of one live exchange. ``upstream_bodies``: every request body the gateway sent
+    upstream for this case (None when they could not be captured, e.g. --url)."""
     cls, cue = classify_reply(reply)
-    planted_redacted = [p for p in case["planted"] if p["text"] in redacted]
+    values = []
+    for p in case["planted"]:
+        was_redacted = p["text"] in redacted
+        values.append({
+            "label": p["label"],
+            "text": p["text"],
+            "redacted": was_redacted,
+            "in_reply": was_redacted and p["text"] in reply,
+            "leaked": None if upstream_bodies is None else is_leaked(p["text"], upstream_bodies),
+        })
+    checked = upstream_bodies is not None
     return {
         "id": case["id"],
         "sent": len(sent),
         "restored": len([t for t in sent if t in set(restored)]),
-        "planted": len(case["planted"]),
-        "planted_redacted": len(planted_redacted),
-        "planted_in_reply": sum(1 for p in planted_redacted if p["text"] in reply),
-        "leaked_upstream": None if upstream_body is None else sum(
-            1 for p in planted_redacted if p["text"] in upstream_body),
+        "planted": len(values),
+        "planted_redacted": sum(v["redacted"] for v in values),
+        "planted_in_reply": sum(v["in_reply"] for v in values),
+        "leaked_upstream": sum(bool(v["leaked"]) for v in values) if checked else None,
+        "leaked_although_redacted": sum(bool(v["leaked"]) and v["redacted"] for v in values) if checked else None,
         "leftover_tokens": len(TOKEN_SHAPE.findall(reply)),
-        "per_label": [(p["label"], p["text"] in reply) for p in planted_redacted],
+        "values": values,
         "class": cls,
         "class_cue": cue,
     }
@@ -230,10 +283,11 @@ def run_live(client, cases: list[dict], out: Path, delay: float,
         data = resp.json()
         reply = data["choices"][0]["message"].get("content") or ""
         report = data.get("desiredact", {})
-        upstream = "\n".join(rec_transport.bodies[n_bodies:]) if rec_transport else None
-        row = score_case(c, report.get("sent", []), report.get("restored", []), reply, redacted, upstream)
+        bodies = rec_transport.bodies[n_bodies:] if rec_transport else None
+        row = score_case(c, report.get("sent", []), report.get("restored", []), reply, redacted, bodies)
         rows.append(row)
-        raw.append({"id": c["id"], "prompt": c["prompt"], "reply": reply, "report": report})
+        raw.append({"id": c["id"], "prompt": c["prompt"], "reply": reply, "report": report,
+                     "upstream_bodies": bodies})
         print(f"  {c['id']}: {row['class']:<16} tokens {row['restored']}/{row['sent']} restored, "
               f"values in reply {row['planted_in_reply']}/{row['planted_redacted']}")
         time.sleep(delay)
@@ -247,19 +301,22 @@ def _rate(a: int, b: int) -> str:
 
 
 def write_report(rows: list[dict], raw: list[dict], out: Path, where: str) -> str:
-    """Write raw replies, CSV and markdown; return the markdown."""
+    """Write raw replies, CSV and markdown; return the markdown. Manual verdicts already in
+    ``raw`` are kept."""
+    from eval.run_eval import shape
+
     out.mkdir(parents=True, exist_ok=True)
     by_id = {r["id"]: r for r in rows}
     with open(out / "raw_token_preservation.jsonl", "w", encoding="utf-8") as f:
         for r in raw:
             row = by_id[r["id"]]
             f.write(json.dumps({**r, "class": row["class"], "class_cue": row["class_cue"],
-                                "manual_review": "pending"}, ensure_ascii=False) + "\n")
+                                "manual_review": r.get("manual_review", "pending")}, ensure_ascii=False) + "\n")
     with open(out / "token_preservation.csv", "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=[k for k in rows[0] if k != "per_label"])
+        w = csv.DictWriter(f, fieldnames=[k for k in rows[0] if k != "values"])
         w.writeheader()
         for r in rows:
-            w.writerow({k: v for k, v in r.items() if k != "per_label"})
+            w.writerow({k: v for k, v in r.items() if k != "values"})
 
     def totals(rs: list[dict]) -> dict:
         return {k: sum(r[k] for r in rs) for k in ("sent", "restored", "planted", "planted_redacted", "planted_in_reply")}
@@ -267,12 +324,15 @@ def write_report(rows: list[dict], raw: list[dict], out: Path, where: str) -> st
     every = totals(rows)
     engaged = totals([r for r in rows if r["class"] == "engaged"])
     counts = {c: sum(r["class"] == c for r in rows) for c in REPLY_CLASSES}
-    leaks = [r["leaked_upstream"] for r in rows if r["leaked_upstream"] is not None]
-    by_label = defaultdict(lambda: [0, 0])
+    checked = all(r["leaked_upstream"] is not None for r in rows)
+    by_label: dict[str, Counter] = defaultdict(Counter)
     for r in rows:
-        for lab, ok in r["per_label"]:
-            by_label[lab][0] += ok
-            by_label[lab][1] += 1
+        for v in r["values"]:
+            c = by_label[v["label"]]
+            c["planted"] += 1
+            c["redacted"] += v["redacted"]
+            c["in_reply"] += v["in_reply"]
+            c["leaked"] += bool(v["leaked"])
 
     md = ["# Token preservation (live)", "",
           f"{len(rows)} prompts through the {where}; temperature 0; fresh session per prompt.", "",
@@ -288,24 +348,102 @@ def write_report(rows: list[dict], raw: list[dict], out: Path, where: str) -> st
            f"| Correct restoration (redacted value verbatim in final reply) | "
            f"{_rate(every['planted_in_reply'], every['planted_redacted'])} | "
            f"{_rate(engaged['planted_in_reply'], engaged['planted_redacted'])} |",
-           f"| Planted values redacted before sending | {_rate(every['planted_redacted'], every['planted'])} | "
+           f"| Planted values redacted before sending (exact span) | {_rate(every['planted_redacted'], every['planted'])} | "
            f"{_rate(engaged['planted_redacted'], engaged['planted'])} |",
            "",
            f"Prompts with every value back: {sum(r['planted_in_reply'] == r['planted_redacted'] for r in rows)}/{len(rows)}. "
-           f"Token-shaped leftovers in final replies: {sum(r['leftover_tokens'] for r in rows)}. "
-           f"Planted values seen in upstream requests: {sum(leaks) if leaks else 'not checked (--url)'}.",
-           "", "| Entity | Value back in reply (all replies) |", "|---|---:|"]
-    md += [f"| {lab} | {a}/{b} |" for lab, (a, b) in sorted(by_label.items())]
+           f"Token-shaped leftovers in final replies: {sum(r['leftover_tokens'] for r in rows)}.", "",
+           "## Upstream leak check", ""]
+    if not checked:
+        md += ["Not checked: the request bodies sent upstream were not captured (--url mode).", ""]
+    else:
+        leaked = [(r["id"], v) for r in rows for v in r["values"] if v["leaked"]]
+        md += ["Every planted value, redacted or not, is searched for in the exact JSON request body sent "
+               "upstream (all its string fields), ignoring case, spaces, dashes, parentheses and a leading +91.", "",
+               f"**Planted values seen upstream: {len(leaked)}/{every['planted']}.** "
+               f"Of these, leaked although redacted: {sum(r['leaked_although_redacted'] for r in rows)} (should be 0). "
+               "A value can be neither redacted as an exact span nor leaked when a redaction covered it "
+               "together with neighbouring text.", "",
+               "| Entity | Planted | Redacted (exact span) | Leaked upstream | Value back in reply |",
+               "|---|---:|---:|---:|---:|"]
+        md += [f"| {lab} | {c['planted']} | {c['redacted']} | {c['leaked']} | {c['in_reply']}/{c['redacted']} |"
+               for lab, c in sorted(by_label.items())]
+        if leaked:
+            md += ["", "Leaked values (shape-masked):", ""]
+            md += [f"- {cid} {v['label']}: `{shape(v['text'])}`" for cid, v in leaked]
     md += ["", "## Manual review", "",
            "Read each reply in `raw_token_preservation.jsonl` (git-ignored) and fill in the verdict: does the "
            "class hold, and does the restored reply make sense?", "",
            "| Case | Class (keyword) | Matched cue | Tokens restored | Values back | Manual verdict |",
            "|---|---|---|---:|---:|---|"]
+    verdicts = {r["id"]: r.get("manual_review", "pending") for r in raw}
     md += [f"| {r['id']} | {r['class']} | {r['class_cue'] or '–'} | {r['restored']}/{r['sent']} | "
-           f"{r['planted_in_reply']}/{r['planted_redacted']} | pending |" for r in rows]
+           f"{r['planted_in_reply']}/{r['planted_redacted']} | {verdicts.get(r['id'], 'pending')} |" for r in rows]
     text = "\n".join(md) + "\n"
     (out / "token_preservation.md").write_text(text, encoding="utf-8")
     return text
+
+
+def replay_bodies(prompts: list[str]) -> list[list[str]]:
+    """The request body the gateway builds upstream for each prompt, rebuilt offline: the prompt goes
+    through the in-process gateway with a mock upstream that records the body. No network."""
+    from dataclasses import replace
+
+    from fastapi.testclient import TestClient
+
+    from desiredact.core.vault import VaultStore
+    from desiredact.server.app import create_app
+    from desiredact.server.config import Settings
+
+    bodies: list[str] = []
+
+    def record(request: httpx.Request) -> httpx.Response:
+        bodies.append(request.content.decode("utf-8", "replace"))
+        return httpx.Response(200, json={"id": "replay", "object": "chat.completion", "created": 0, "model": "replay",
+                                         "choices": [{"index": 0, "finish_reason": "stop",
+                                                      "message": {"role": "assistant", "content": ""}}]})
+
+    settings = replace(Settings.from_env(), groq_api_key="offline-replay")  # model/reasoning as configured
+    app = create_app(settings=settings, store=VaultStore(), transport=httpx.MockTransport(record))
+    out = []
+    with TestClient(app) as client:
+        for prompt in prompts:
+            n = len(bodies)
+            body = {"messages": [{"role": "user", "content": prompt}], "temperature": 0}
+            resp = client.post("/v1/chat/completions", json=body, headers={"X-Session-Id": new_session_id()})
+            resp.raise_for_status()
+            out.append(bodies[n:])
+    return out
+
+
+def rescore(raw_path: Path, out: Path) -> int:
+    """Re-score a saved live run without calling the LLM. Uses the recorded upstream bodies when
+    the raw file has them; otherwise rebuilds them by replaying the prompts offline."""
+    from desiredact.core.redact import redact
+    from desiredact.core.vault import VaultStore
+
+    with open(raw_path, encoding="utf-8") as f:
+        raw = [json.loads(line) for line in f if line.strip()]
+    cases = {c["id"]: c for c in build_cases()}
+    for r in raw:
+        if r["id"] not in cases or cases[r["id"]]["prompt"] != r["prompt"]:
+            print(f"{r['id']}: prompt differs from the current case set; cannot re-score.")
+            return 1
+    if all(r.get("upstream_bodies") is not None for r in raw):
+        source = "recorded during the run"
+    else:
+        for r, bodies in zip(raw, replay_bodies([r["prompt"] for r in raw])):
+            r["upstream_bodies"] = bodies
+        source = "rebuilt by replaying each prompt through the in-process gateway (mock upstream, no API call)"
+    store = VaultStore()
+    rows = []
+    for r in raw:
+        _, recs = redact(r["prompt"], uuid.uuid4().hex, store=store)
+        rep = r.get("report", {})
+        rows.append(score_case(cases[r["id"]], rep.get("sent", []), rep.get("restored", []), r["reply"],
+                               redacted_values(r["prompt"], recs), r["upstream_bodies"]))
+    print(write_report(rows, raw, out, f"saved run `{raw_path.name}`, re-scored offline; upstream bodies {source}"))
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -314,7 +452,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--url", default=None, help="use a running gateway instead of an in-process one")
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
     ap.add_argument("--delay", type=float, default=1.0, help="seconds between requests (rate limits)")
+    ap.add_argument("--rescore", type=Path, default=None, metavar="RAW",
+                    help="re-score a saved raw_token_preservation.jsonl offline (no API call)")
     args = ap.parse_args(argv)
+    if args.rescore:
+        return rescore(args.rescore, args.out)
     cases = build_cases()
     if not args.live:
         return offline(cases)
