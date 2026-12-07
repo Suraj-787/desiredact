@@ -1,0 +1,27 @@
+# Words that are never (part of) a name: English function / chat words, Hinglish function
+# words, honorific suffixes and titles. Used to stop name spans and to clean spaCy PERSON spans.
+# English
+a an the and or but if then so of to in on at by for from with without about into over
+under is am are was were be been being have has had do does did will would can could shall
+should may might must i me my mine we us our you your yours he him his she her they them
+their it its this that these those who whom whose what which when where why how all any
+some no not yes ok okay please thanks thank sorry hello hi hey dear sir madam maam team
+everyone guys folks friends bro buddy there here today tomorrow yesterday tonight morning
+evening night monday tuesday wednesday thursday friday saturday sunday january february
+march april may june july august september october november december jan feb mar apr jun
+jul aug sep sept oct nov dec good great nice new old also just very much many more most
+other another same such only own again ever never always still even now soon later before
+after during while since until till via per kindly regards best cheers love warm sincerely
+yours truly hope welcome congratulations congrats happy merry wish wishes greetings
+# Hinglish / Indian English chat
+hai hain ho hu hoon tha thi the ka ki ke ko ne se me mein mai main par pe aur ya bhi toh
+to na nahi nahin kya kyu kyun kaise kaisa kaisi kab kahan kal aaj abhi haan ha ji bhai
+bhaiya didi behen yaar yr arre arey accha acha achha theek thik chalo bas bol bola bolo kar
+karo karna kiya diya de do le lo haal sab mera meri mere tera teri tumhara aap aapka aapki
+hum hamara mujhe tujhe namaste namaskar shukriya dhanyavad dhanyawad jaana jana aana ana
+milte milenge paise paisa bhej bhejo wala wali waale raha rahi rahe gaya gayi gaye kuch
+koi sirf matlab lekin phir fir agar jab tab waha yaha idhar udhar abhi bilkul zaroor
+please pls plz thx ty ok hmm haha lol
+# honorific suffixes and titles
+garu avaru avare saab sahab akka anna mr mrs ms miss dr shri sri shree smt kumari km prof
+late sh er

@@ -18,6 +18,9 @@ dev = ["pytest", "faker"]
 [tool.setuptools.packages.find]
 include = ["desiredact*"]
 
+[tool.setuptools.package-data]
+"desiredact.core.recognizers" = ["data/*.txt"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"

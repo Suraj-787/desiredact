@@ -6,7 +6,7 @@ from typing import List, Tuple
 
 import pytest
 
-from desiredact.core import build_analyzer
+from desiredact.core import analyze, build_analyzer
 
 
 @pytest.fixture(scope="session")
@@ -17,13 +17,23 @@ def analyzer():
 
 @pytest.fixture(scope="session")
 def found(analyzer):
-    """found(text, entity) -> list of matched substrings of that entity type (engine-level)."""
+    """found(text, entity) -> substrings of that entity type after the full pipeline
+    (allow-list + context + overlap resolution)."""
 
     def _found(text: str, entity: str) -> List[str]:
-        results = analyzer.analyze(text=text, language="en")
-        return [text[r.start : r.end] for r in results if r.entity_type == entity]
+        return [text[r.start : r.end] for r in analyze(text) if r.entity_type == entity]
 
     return _found
+
+
+@pytest.fixture(scope="session")
+def detect(analyzer):
+    """detect(text) -> [(entity_type, substring)] after the full pipeline."""
+
+    def _detect(text: str) -> List[Tuple[str, str]]:
+        return [(r.entity_type, text[r.start : r.end]) for r in analyze(text)]
+
+    return _detect
 
 
 def spans(recognizer, text: str, entity: str) -> List[Tuple[str, float]]:

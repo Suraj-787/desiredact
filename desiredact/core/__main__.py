@@ -13,21 +13,12 @@ from typing import List, Optional, Sequence
 
 from presidio_analyzer import RecognizerResult
 
-from .engine import analyze
-
-
-def _non_overlapping(results: List[RecognizerResult]) -> List[RecognizerResult]:
-    """Pick spans for masking: highest score first, then longest; drop overlaps."""
-    chosen: List[RecognizerResult] = []
-    for r in sorted(results, key=lambda r: (-r.score, -(r.end - r.start), r.start)):
-        if all(r.end <= c.start or r.start >= c.end for c in chosen):
-            chosen.append(r)
-    return sorted(chosen, key=lambda r: r.start)
+from .engine import analyze, resolve_overlaps
 
 
 def mask(text: str, results: List[RecognizerResult]) -> str:
     out, pos = [], 0
-    for r in _non_overlapping(results):
+    for r in resolve_overlaps(results):
         out.append(text[pos : r.start])
         out.append(f"<{r.entity_type}>")
         pos = r.end
@@ -59,7 +50,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     text = args.text if args.text is not None else sys.stdin.read()
     entities = [e.strip() for e in args.entities.split(",") if e.strip()] if args.entities else None
-    results = analyze(text, entities=entities, score_threshold=args.threshold)
+    try:
+        results = analyze(text, entities=entities, score_threshold=args.threshold)
+    except ValueError as exc:
+        parser.error(str(exc))
     rows = [_row(r) for r in results]
     masked = mask(text, results)
 

@@ -1,16 +1,24 @@
 """Build the Presidio AnalyzerEngine used by DesiRedact.
 
-* default English recognizers (EMAIL, PHONE, PERSON via spaCy, ...)
+The registry holds:
+
+* Presidio's English recognizers that produce an entity on the allow-list (EMAIL_ADDRESS,
+  CREDIT_CARD, IP_ADDRESS); the rest (US_*, UK_NHS, IBAN, URL, DATE_TIME, generic
+  PHONE_NUMBER, ...) are not loaded at all;
 * Presidio's Indian recognizers, which ship **disabled** (``enabled: false`` in
-  presidio_analyzer/conf/default_recognizers.yaml) and are enabled here explicitly, unchanged
-* our custom recognizers (UPI_ID, IFSC)
+  presidio_analyzer/conf/default_recognizers.yaml) and are enabled here explicitly, unchanged;
+* spaCy NER restricted to PERSON, with a Hinglish-aware clean-up (``IndianAwareSpacyRecognizer``);
+* our recognizers: UPI_ID, IFSC, IN_PHONE, BANK_ACCOUNT, IN_DL, PIN_CODE, Indian PERSON names.
+
+``analyze`` only ever returns entities from ``REDACT_ENTITIES`` and resolves overlapping spans
+with ``ENTITY_PRIORITY`` (see ``resolve_overlaps``).
 """
 
 from __future__ import annotations
 
 import logging
 from functools import lru_cache
-from typing import Iterable, List, Optional
+from typing import Dict, Iterable, List, Optional
 
 from presidio_analyzer import AnalyzerEngine, RecognizerRegistry, RecognizerResult
 from presidio_analyzer.context_aware_enhancers import LemmaContextAwareEnhancer
@@ -24,12 +32,22 @@ from presidio_analyzer.predefined_recognizers import (
     InVoterRecognizer,
 )
 
-from .recognizers import IfscRecognizer, UpiIdRecognizer
+from .recognizers import (
+    BankAccountRecognizer,
+    IfscRecognizer,
+    InDrivingLicenceRecognizer,
+    IndianAwareSpacyRecognizer,
+    IndianNameRecognizer,
+    InPhoneRecognizer,
+    PinCodeRecognizer,
+    UpiIdRecognizer,
+)
 
 logger = logging.getLogger(__name__)
 
 SPACY_MODEL = "en_core_web_lg"
 DEFAULT_SCORE_THRESHOLD = 0.5
+# Presidio's default is 0.35; see docs/decisions.md (D1) for why we use 0.4.
 CONTEXT_BOOST = 0.4
 LANGUAGE = "en"
 
@@ -49,7 +67,58 @@ INDIAN_BUILTIN_ENTITIES = (
     "IN_PASSPORT",
     "IN_GSTIN",
 )
-CUSTOM_ENTITIES = ("UPI_ID", "IFSC")
+CUSTOM_ENTITIES = ("UPI_ID", "IFSC", "IN_PHONE", "BANK_ACCOUNT", "IN_DL", "PIN_CODE")
+GENERIC_ENTITIES = ("EMAIL_ADDRESS", "PERSON", "CREDIT_CARD", "IP_ADDRESS")
+
+# Everything DesiRedact will ever redact. Deliberately excluded: ORGANIZATION, LOCATION,
+# DATE_TIME, NRP (city names, dates and companies are what make a prompt useful and are not
+# personal on their own), URL, and the other countries' IDs (US_SSN, UK_NHS, ...), whose
+# patterns mostly fire on Indian numbers by accident.
+REDACT_ENTITIES = CUSTOM_ENTITIES + INDIAN_BUILTIN_ENTITIES + GENERIC_ENTITIES
+
+# Overlap priority, most specific first. When two detected spans overlap, the one whose
+# entity comes first here is kept and the other is dropped:
+#
+#  1. UPI_ID         handle@psp; the handle is often a phone number or a name
+#                    (9876543210@ybl is a UPI id, not a phone; ritvik@oksbi not a PERSON)
+#  2. EMAIL_ADDRESS  the local part may look like a name or a phone number
+#  3. IN_GSTIN       15 chars that embed a PAN (29ABCPK1234F1Z5 contains ABCPK1234F)
+#  4. IN_AADHAAR     Verhoeff-checksummed 12 digits; beats BANK_ACCOUNT / IN_PHONE / PIN
+#  5. CREDIT_CARD    Luhn-checked 13-19 digits; beats BANK_ACCOUNT
+#  6. IFSC           fixed 11-char shape with a bank-code list
+#  7. IN_DL          15 chars; its start looks like a vehicle registration (KA01...)
+#  8. IN_VEHICLE_REGISTRATION
+#  9. IN_PAN
+# 10. IN_PASSPORT
+# 11. IN_VOTER
+# 12. IP_ADDRESS
+# 13. IN_PHONE       fixed shape (10 digits starting 6-9) beats the generic one below
+# 14. BANK_ACCOUNT   any 9-18 digits next to an account cue: the least specific numeric shape
+# 15. PIN_CODE       6 digits
+# 16. PERSON         NER / gazetteer: least precise, always yields to a structured identifier
+#
+# Same-type overlaps (spaCy "Ritvik" + gazetteer "Ritvik Sharma") are merged into one span
+# first; across types, ties in priority cannot happen, so the order above fully decides.
+ENTITY_PRIORITY = (
+    "UPI_ID",
+    "EMAIL_ADDRESS",
+    "IN_GSTIN",
+    "IN_AADHAAR",
+    "CREDIT_CARD",
+    "IFSC",
+    "IN_DL",
+    "IN_VEHICLE_REGISTRATION",
+    "IN_PAN",
+    "IN_PASSPORT",
+    "IN_VOTER",
+    "IP_ADDRESS",
+    "IN_PHONE",
+    "BANK_ACCOUNT",
+    "PIN_CODE",
+    "PERSON",
+)
+_RANK: Dict[str, int] = {e: i for i, e in enumerate(ENTITY_PRIORITY)}
+assert set(ENTITY_PRIORITY) == set(REDACT_ENTITIES), "every redacted entity needs a priority"
 
 
 def _nlp_engine():
@@ -63,24 +132,35 @@ def _nlp_engine():
 def build_registry(nlp_engine=None) -> RecognizerRegistry:
     registry = RecognizerRegistry(supported_languages=[LANGUAGE])
     registry.load_predefined_recognizers(languages=[LANGUAGE], nlp_engine=nlp_engine)
-    loaded = {r.name for r in registry.recognizers}
+    allowed = set(REDACT_ENTITIES)
+    for rec in list(registry.recognizers):
+        if rec.name == "SpacyRecognizer" or not allowed & set(rec.supported_entities):
+            registry.remove_recognizer(rec.name)
     for cls in INDIAN_BUILTIN_RECOGNIZERS:
-        if cls.__name__ not in loaded:
-            registry.add_recognizer(cls())
-    registry.add_recognizer(UpiIdRecognizer())
-    registry.add_recognizer(IfscRecognizer())
+        registry.add_recognizer(cls())
+    for rec in (
+        UpiIdRecognizer(),
+        IfscRecognizer(),
+        InPhoneRecognizer(),
+        BankAccountRecognizer(),
+        InDrivingLicenceRecognizer(),
+        PinCodeRecognizer(),
+        IndianNameRecognizer(),
+        IndianAwareSpacyRecognizer(),
+    ):
+        registry.add_recognizer(rec)
     return registry
 
 
 @lru_cache(maxsize=4)
-def build_analyzer(score_threshold: float = DEFAULT_SCORE_THRESHOLD) -> AnalyzerEngine:
-    """Create (once per threshold) the DesiRedact analyzer."""
+def build_analyzer(
+    score_threshold: float = DEFAULT_SCORE_THRESHOLD,
+    context_boost: float = CONTEXT_BOOST,
+) -> AnalyzerEngine:
+    """Create (once per threshold / boost) the DesiRedact analyzer."""
     nlp_engine = _nlp_engine()
     enhancer = LemmaContextAwareEnhancer(
-        # Presidio default is 0.35: InPassportRecognizer (base 0.1) then peaks at 0.45 even
-        # with "passport" next to it, i.e. never passes a 0.5 threshold. 0.4 lets weak
-        # built-in patterns pass *only* with context, without editing the recognizers.
-        context_similarity_factor=CONTEXT_BOOST,
+        context_similarity_factor=context_boost,
         context_prefix_count=5,
         context_suffix_count=3,  # also catch "HDFC0001234 is my IFSC"
         context_matching_mode="whole_word",  # 'bank' must not fire on 'okhdfcbank'
@@ -94,23 +174,79 @@ def build_analyzer(score_threshold: float = DEFAULT_SCORE_THRESHOLD) -> Analyzer
     )
 
 
+def _overlaps(a: RecognizerResult, b: RecognizerResult) -> bool:
+    return a.start < b.end and b.start < a.end
+
+
+def _merge_same_type(results: List[RecognizerResult]) -> List[RecognizerResult]:
+    """Union overlapping spans of the same entity type; keep the best score's metadata."""
+    merged: List[RecognizerResult] = []
+    for r in sorted(results, key=lambda r: (r.entity_type, r.start, -r.end)):
+        last = merged[-1] if merged else None
+        if last and last.entity_type == r.entity_type and r.start < last.end:
+            if r.score > last.score:
+                last.score = r.score
+                last.analysis_explanation = r.analysis_explanation
+                last.recognition_metadata = r.recognition_metadata
+            last.end = max(last.end, r.end)
+        else:
+            merged.append(
+                RecognizerResult(
+                    r.entity_type, r.start, r.end, r.score,
+                    analysis_explanation=r.analysis_explanation,
+                    recognition_metadata=r.recognition_metadata,
+                )
+            )
+    return merged
+
+
+def resolve_overlaps(results: Iterable[RecognizerResult]) -> List[RecognizerResult]:
+    """Return non-overlapping results, sorted by position.
+
+    1. same-type overlaps are merged (union span, highest score);
+    2. across types, spans are accepted greedily in ``ENTITY_PRIORITY`` order (then score,
+       then length) and any span overlapping an accepted one is dropped.
+    """
+    candidates = _merge_same_type(list(results))
+    candidates.sort(
+        key=lambda r: (_RANK.get(r.entity_type, len(_RANK)), -r.score, -(r.end - r.start), r.start)
+    )
+    chosen: List[RecognizerResult] = []
+    for r in candidates:
+        if not any(_overlaps(r, c) for c in chosen):
+            chosen.append(r)
+        else:
+            logger.debug("overlap: dropped %s at %d-%d", r.entity_type, r.start, r.end)
+    return sorted(chosen, key=lambda r: r.start)
+
+
 def analyze(
     text: str,
     entities: Optional[Iterable[str]] = None,
     score_threshold: Optional[float] = None,
+    resolve: bool = True,
+    context_boost: float = CONTEXT_BOOST,
 ) -> List[RecognizerResult]:
-    """Run the analyzer and return results sorted by position.
+    """Detect allow-listed PII in ``text``; results sorted by position.
 
-    Overlaps are not resolved here (that is the redactor's job in step 2).
+    ``entities`` narrows the search to a subset of ``REDACT_ENTITIES`` (others raise
+    ``ValueError``). With ``resolve=False`` overlapping spans are returned as found.
+    ``context_boost`` exists for the evaluation (0.35 vs 0.4, docs/decisions.md D1).
     """
-    analyzer = build_analyzer()
-    results = analyzer.analyze(
+    if entities is None:
+        wanted = list(REDACT_ENTITIES)
+    else:
+        wanted = list(entities)
+        unknown = sorted(set(wanted) - set(REDACT_ENTITIES))
+        if unknown:
+            raise ValueError(f"not on the REDACT_ENTITIES allow-list: {', '.join(unknown)}")
+    results = build_analyzer(context_boost=context_boost).analyze(
         text=text,
         language=LANGUAGE,
-        entities=list(entities) if entities else None,
+        entities=wanted,
         score_threshold=score_threshold,
     )
-    results.sort(key=lambda r: (r.start, -r.score))
+    results = resolve_overlaps(results) if resolve else sorted(results, key=lambda r: (r.start, -r.score))
     for r in results:  # never log raw values: type + position + score only
         logger.debug("found %s at %d-%d score=%.2f", r.entity_type, r.start, r.end, r.score)
     return results

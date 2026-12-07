@@ -1,0 +1,11 @@
+# Capitalised words that turn a preceding name into a place or institution:
+# "Anna Nagar", "Indira Gandhi Airport", "Sharma Clinic", "Ravi Main Road".
+# (Only counted when capitalised, so "Priya cross-checked" is unaffected.)
+temple mandir masjid church gurudwara dargah
+nagar road marg chowk street layout colony station airport stadium college university
+school hospital clinic park bank ltd limited pvt private technologies solutions services
+industries enterprises hall bhavan bhawan sadan express mahal fort palace river lake bridge
+circle junction gate bazaar bazar market mall cinema theatre hotel restaurant cafe trust
+foundation samiti sangh party sabha award yojana scheme mission institute academy centre
+center society apartments apartment towers tower complex vihar enclave extension cross
+main sector block phase stage international

@@ -1,0 +1,50 @@
+# Common Indian first names (lower-case, Latin script), grouped loosely by region.
+# Used by IndianNameRecognizer. Names that are also common words live in ambiguous_names.txt
+# and are matched from both files (ambiguous ones need context).
+# Hindi belt / pan-Indian
+aarav aditya akash akshay aman amit anil ankit ankita anjali anuj anupam arjun arun aryan
+ashish ashok ayush deepak deepika dinesh divya gaurav harshita himanshu isha ishaan
+jatin kabir kartik kavita komal kunal manish manoj meera mohit monika mukesh naveen neha
+nikhil nisha pankaj payal piyush pradeep pranav prateek priya priyanka rahul rajesh rakesh
+ramesh rekha ritika ritvik rohan rohit ruchi sachin sahil sakshi sandeep sanjay sanjana
+saurabh shikha shivani shreya shubham simran sneha sonal sonia suman sumit sunil sunita
+suresh swati tanvi tarun tushar uday varun vikas vikram vinay vineet vipin vishal vivek yash
+yogesh abhishek aishwarya alok ananya aniket anushka arpit ashwin avinash bhavna chetan
+chirag darshan dhruv garima hemant kajal lalit madhuri mahesh manisha mayank megha namita
+neeraj nidhi nitin pallavi parul poonam pramod preeti rajat rajiv ranjana rashmi rupali
+sangeeta santosh sarita seema shalini shilpa shweta siddharth smita sonali sudhir sushma
+tanya vandana varsha vinod yamini rajendra surendra narendra mahendra devendra jitendra
+dharmendra upendra virendra shyam mohan sohan rohini savita kamla geeta parvati saraswati
+gopal govind mukund madhav keshav raghav vihaan reyansh advik ishita myra aadhya anvi saanvi
+navya riya ria aditi akanksha nikita pratik rupesh vaibhav vedant
+# Kannada
+chinmay chinmayee girish harish jagadish lokesh manjunath mallikarjun nagaraj nandini pavan
+prajwal prashanth puneeth raghavendra rakshith sharath shashank shivakumar shreyas sindhu
+sudeep suhas sumanth tejas yashas yatish bhoomika deeksha spoorthi keerthi kruthika apoorva
+sahana sowmya ranjitha ramya anusha akshatha chaitra shruthi vinutha veena revathi pratibha
+# Tamil
+arumugam balaji ganesan karthik karthikeyan kumaran murugan muthu palani ramasamy saravanan
+senthil shanmugam sivakumar subramaniam vignesh vijayakumar kavitha meenakshi priyadarshini
+saranya selvi tamilselvi vasuki deepa gayathri janani kalpana keerthana malathi nithya padma
+sangeetha sharmila
+# Telugu
+srinivas venkatesh venkat naresh ramana raju chandrasekhar sravani swathi bhargavi harika
+lavanya mounika sirisha
+# Malayalam
+anoop biju jithin jijo manu midhun nithin sajith sanju shibu sreejith unni vishnu anju
+aswathy athira lekshmi reshma sreelakshmi
+# Bengali / Odia / Assamese
+abhijit amitabh anirban arindam debashish indranil partha prosenjit sourav subhash sujoy
+tanmay debjani moumita rituparna sayani sreya tanushree
+# Marathi / Gujarati
+omkar prathamesh swapnil mrunal pranali sayali ketaki hardik jignesh ketan nilesh paresh
+alpesh bhavesh dhaval falguni hetal jinal khushbu krupa nirali
+# Punjabi / Sikh
+gurpreet harpreet jaspreet manpreet navneet simranjeet amandeep gurmeet jasbir balwinder
+harjit kuldeep sukhwinder paramjit rajinder
+# Muslim
+aamir abdul adil arif asif ayesha aisha faisal farhan fatima imran irfan javed kareem
+mohammed mohammad muhammad nadeem naseem nasir rizwan salman sameer shahid shabana sana
+sohail sultana tanvir wasim yasmin zainab zoya zubair
+# Christian / Parsi
+anthony francis jincy cyrus darius jamshed zubin

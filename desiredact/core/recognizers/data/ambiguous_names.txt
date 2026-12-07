@@ -1,0 +1,7 @@
+# Indian first names that are also common words, deities, festivals, rivers or weekdays.
+# Alone they score below the threshold and need context ("Hi Kiran", "my friend Asha");
+# as part of a full name ("Kiran Rao") they behave like any other first name.
+asha kiran raja prem dev ram ravi gita kavya lakshmi ganesh krishna durga shiva surya chandra
+harsh ganga sunny joy rose deep amar anand guru indra mangal hari vijay jaya vidya shanti sundar raj
+sita radha diya tara pooja sagar jyoti kamal usha sudha roshni bharat satya prakash anmol
+lucky happy honey pinky rani sai uma

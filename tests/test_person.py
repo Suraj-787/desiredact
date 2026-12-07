@@ -1,0 +1,173 @@
+"""Indian PERSON names: gazetteer + rules, and the Hinglish-aware spaCy clean-up.
+
+Names are common Indian names used as synthetic examples, not real people's data.
+"""
+
+import pytest
+
+from desiredact.core.recognizers import IndianNameRecognizer
+
+from .conftest import spans
+
+ENTITY = "PERSON"
+
+
+@pytest.fixture(scope="module")
+def rec():
+    r = IndianNameRecognizer()
+    r.load()
+    return r
+
+
+def names(rec, text):
+    return [s for s, _ in spans(rec, text, ENTITY)]
+
+
+# --- rules (recognizer level, no spaCy) ---------------------------------------------
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        # title rule
+        ("Mr. Venkatesh Iyer will call", ["Venkatesh Iyer"]),
+        ("Smt. Lakshmi Devi, w/o Shri Ramesh Kumar", ["Lakshmi Devi", "Ramesh Kumar"]),
+        ("Dr Chinmay Hegde", ["Chinmay Hegde"]),
+        ("Kumari Spoorthi", ["Spoorthi"]),
+        ("mr sharma", ["sharma"]),  # lower-case, gazetteer surname
+        ("Shri K. Ramesh", ["K. Ramesh"]),  # initial
+        # intro rule
+        ("my name is ritvik sharma, please help", ["ritvik sharma"]),
+        ("My name is Tanishka Bhadra", ["Tanishka Bhadra"]),  # not in the gazetteer
+        ("name: chinmayee", ["chinmayee"]),
+        ("mera naam Aarav hai", ["Aarav"]),
+        ("Myself Prajwal Gowda from Hassan", ["Prajwal Gowda"]),
+        ("I am Kiran", ["Kiran"]),  # ambiguous name + weak intro
+        ("Hi Asha, how are you?", ["Asha"]),
+        ("Regards, Ravi", ["Ravi"]),
+        # suffix rule
+        ("Sharma ji ne bola", ["Sharma"]),
+        ("Ravi sir will join", ["Ravi"]),
+        ("Ritvik here, call me back", ["Ritvik"]),
+        ("Suresh this side from accounts", ["Suresh"]),
+        ("Rao garu called", ["Rao"]),
+        # gazetteer
+        ("Ritvik Sharma sent the file", ["Ritvik Sharma"]),
+        ("ask priya sharma", ["priya sharma"]),
+        ("Neha will review it", ["Neha"]),
+        ("Chinmayee Gowda and Mohammed Irfan", ["Chinmayee Gowda", "Mohammed Irfan"]),
+        ("Ravi K is on leave", ["Ravi K"]),
+        ("Ritvik's laptop", ["Ritvik"]),  # possessive
+        ("Joseph D'Souza", ["Joseph D'Souza"]),
+    ],
+)
+def test_positive(rec, text, expected):
+    assert names(rec, text) == expected
+
+
+@pytest.mark.parametrize(
+    "text, score",
+    [
+        ("Mr. Venkatesh Iyer", 0.85),
+        ("Ritvik Sharma", 0.85),
+        ("priya sharma", 0.7),
+        ("Neha said so", 0.6),
+        ("Kiran said so", 0.3),  # ambiguous alone: needs context
+        ("Patel said so", 0.3),  # surname alone
+        ("neha said so", 0.3),  # lower-case first name alone
+    ],
+)
+def test_scores(rec, text, score):
+    (result,) = spans(rec, text, ENTITY)
+    assert result[1] == pytest.approx(score)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Ganesh Chaturthi holidays",  # festival
+        "Durga puja pandal",
+        "Gandhi Jayanti is a holiday",
+        "Office in Anna Nagar",  # place
+        "Land at Indira Gandhi International Airport",
+        "Sharma Clinic opens at 9",
+        "Sri Lanka trip",  # title + place
+        "Booked a flight from Delhi to Chennai",
+        "my file name is report",  # 'file name', not a person's name
+        "I am happy with it",  # weak intro needs a gazetteer name
+        "I myself think so",
+        "this is good",
+        "MS Word document",
+        "sunny day in pune",  # lower-case ambiguous
+        "8gb ram",
+    ],
+)
+def test_not_a_name(rec, text):
+    assert names(rec, text) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Mr. and Mrs. are titles",  # title with no name
+        "my name is not important",  # intro followed by a stop word
+        "Name: -",
+        "contact ritvik123 on discord",  # glued to digits
+        "RITVIKSHARMA",  # no word boundary
+        "Ritvikk Sharmaa",  # misspelled: not in gazetteer, no rule fires
+    ],
+)
+def test_near_miss(rec, text):
+    assert names(rec, text) == []
+
+
+def test_lowercase_institution_word_does_not_block(rec):
+    assert names(rec, "Priya cross-checked it") == ["Priya"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "pay ritvik@okhdfcbank",
+        "mail priya.sharma@gmail.com",
+        "login as ritvik_sharma",
+        "see https://www.ritvik.in",
+    ],
+)
+def test_no_names_inside_ids(rec, text):
+    assert names(rec, text) == []
+
+
+# --- engine level: context, spaCy clean-up --------------------------------------------
+
+def test_ambiguous_name_with_context(found):
+    assert found("my friend Kiran is coming", ENTITY) == ["Kiran"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Namaste bhai, kya haal hai? Kal milte hai Indiranagar mein",
+        "ki kal Pune jaana hai",
+        "Ganesh Chaturthi holidays in Mumbai",
+        "Happy Diwali to everyone",
+    ],
+)
+def test_spacy_hinglish_false_positives_removed(found, text):
+    assert found(text, ENTITY) == []
+
+
+def test_spacy_span_trimmed(found):
+    assert found("Sharma ji ne bola ki kal Pune jaana hai", ENTITY) == ["Sharma"]
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("Hi, I am Chinmayee Gowda from Mysuru", ["Chinmayee Gowda"]),
+        ("Smt. Lakshmi Devi, w/o Shri Ramesh Kumar", ["Lakshmi Devi", "Ramesh Kumar"]),
+        ("Please ask Venkatesh Iyer to send the file", ["Venkatesh Iyer"]),
+        ("my name is ritvik sharma", ["ritvik sharma"]),
+    ],
+)
+def test_engine_positive(found, text, expected):
+    assert found(text, ENTITY) == expected

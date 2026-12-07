@@ -1,0 +1,23 @@
+# Common Indian surnames (lower-case). Also includes second-name forms like devi / kumari.
+sharma verma gupta agarwal aggarwal agrawal bansal goyal garg mittal jain singh kumar yadav
+mishra pandey tiwari tripathi dubey dwivedi chaturvedi shukla srivastava saxena mathur kapoor
+khanna malhotra chopra arora mehra bhatia sethi kohli ahuja bajaj chawla gill grewal sandhu
+sidhu dhillon brar randhawa bedi chauhan rathore rajput thakur rana bisht negi rawat joshi
+pant bhatt bhat upadhyay pathak dixit awasthi bajpai rastogi sinha prasad choudhary
+chaudhary chowdhury das dutta datta ghosh bose basu banerjee bandyopadhyay chatterjee
+chattopadhyay mukherjee mukhopadhyay ganguly roy sen sengupta dasgupta bhattacharya
+chakraborty mitra majumdar sarkar saha mondal mandal nath patel shah mehta desai parikh
+gandhi trivedi vyas pandya thakkar kothari doshi sheth panchal solanki parmar chavan patil
+pawar jadhav shinde deshmukh kulkarni deshpande gokhale apte sathe kale bhosale gaikwad
+salunkhe kamble naik nayak rao reddy naidu chowdary varma murthy murty sastry shastri iyer
+iyengar ayyar pillai nair menon kurup panicker namboodiri warrier thampi kutty varghese
+mathew kurian cherian chacko fernandes fernandez dsouza d'souza pinto rodrigues gomes
+pereira lobo mascarenhas gowda hegde shetty kamath pai shenoy prabhu bhandary rai poojary
+acharya kini nadig swamy shastry gounder chettiar mudaliar nadar thevar rajan krishnan
+subramanian venkataraman raman natarajan srinivasan ramachandran balasubramanian sundaram
+sampath khan ansari qureshi siddiqui shaikh sheikh syed hussain husain ahmed ahmad mirza
+baig pathan rizvi zaidi naqvi farooqui malik kaul raina kachru zutshi luthra oberoi bakshi
+talwar dhawan sabharwal walia kalra nanda tandon khurana sachdeva suri vohra wadhwa makhija
+ahluwalia sodhi bhalla bhasin chadha chhabra dua gulati juneja kakkar narang taneja uppal
+kapur tomar sisodia shekhawat rathod jha mahato soren murmu tudu baruah bora gogoi saikia
+kalita hazarika deka lyngdoh sangma thapa gurung tamang devi kumari bai lal chand

@@ -1,0 +1,24 @@
+# Indian cities, states and well-known localities (lower-case single tokens).
+# Used as (a) address context for PIN_CODE and (b) words that are never a PERSON.
+delhi mumbai bombay kolkata calcutta chennai madras bengaluru bangalore hyderabad
+secunderabad pune ahmedabad surat jaipur lucknow kanpur nagpur indore bhopal patna
+vadodara baroda ludhiana agra nashik nasik faridabad meerut rajkot varanasi banaras
+srinagar aurangabad dhanbad amritsar allahabad prayagraj ranchi howrah coimbatore jabalpur
+gwalior vijayawada jodhpur madurai raipur kota guwahati chandigarh solapur hubli dharwad
+mysuru mysore mangaluru mangalore belagavi belgaum tiruchirappalli trichy tiruppur salem
+thiruvananthapuram trivandrum kochi cochin kozhikode calicut thrissur visakhapatnam vizag
+warangal guntur nellore tirupati bhubaneswar cuttack dehradun shimla jammu noida gurgaon
+gurugram ghaziabad thane navi panaji goa udaipur ajmer bikaner jalandhar bhilai gandhinagar
+pondicherry puducherry vellore hosur davangere shivamogga shimoga tumakuru tumkur udupi
+manipal hassan mandya kolar bidar gulbarga kalaburagi ballari bellary
+koramangala indiranagar jayanagar whitefield malleshwaram rajajinagar yelahanka hebbal
+marathahalli btm hsr andheri bandra powai borivali dadar kurla malad goregaon
+chembur colaba worli juhu vashi saket dwarka lajpat karol connaught velachery
+adyar tambaram gachibowli madhapur kondapur kukatpally hinjewadi kothrud baner wakad
+# states / union territories
+karnataka maharashtra kerala tamil nadu telangana andhra pradesh gujarat rajasthan punjab
+haryana bihar odisha orissa jharkhand chhattisgarh uttarakhand uttar madhya himachal
+assam bengal sikkim manipur meghalaya mizoram nagaland tripura arunachal ladakh kashmir
+lakshadweep andaman nicobar
+# not India but collide with names/titles ("Sri Lanka")
+india lanka nepal bhutan bangladesh pakistan dubai singapore
