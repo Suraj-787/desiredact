@@ -112,10 +112,53 @@ def test_unknown_session_unchanged_and_not_created():
     assert len(s) == 0
 
 
-def test_report(store):
-    text, tokens = restore_with_report("[UPI_1] then PAN_1 then [PAN_9]", "s", store)
-    assert text == f"{UPI} then {PAN} then [PAN_9]"
-    assert tokens == ["[UPI_1]", "[PAN_1]"]
+def test_report_restored(store):
+    report = restore_with_report("[UPI_1] then PAN_1 then [PAN_9], again [UPI_1]", "s", store)
+    assert report.text == f"{UPI} then {PAN} then [PAN_9], again {UPI}"
+    assert report.restored == ["[UPI_1]", "[PAN_1]"]  # unique, in order of appearance
+
+
+def test_report_missing_defaults_to_whole_session(store):
+    report = restore_with_report("Only [PAN_1] survived", "s", store)
+    assert report.missing == ["[UPI_1]", "[BANK_ACCOUNT_1]"]
+
+
+def test_report_missing_against_expected(store):
+    report = restore_with_report("Only [PAN_1] survived", "s", store, expected=["[PAN_1]", "[UPI_1]"])
+    assert report.missing == ["[UPI_1]"]
+
+
+def test_report_nothing_missing(store):
+    report = restore_with_report("[UPI_1] / [ pan_1 ]", "s", store, expected=["[PAN_1]", "[UPI_1]"])
+    assert report.missing == [] and report.unknown == []
+
+
+def test_report_unknown(store):
+    reply = "[PAN_9], PHONE_1, [phone 2], [FOO_1], [ORDER_ID_7], [PAN_1], [UPI_1], [FOO_1]"
+    report = restore_with_report(reply, "s", store)
+    # unknown: not in the vault; [PAN_1] / [UPI_1] are restored; duplicates reported once
+    assert report.unknown == ["[PAN_9]", "[PHONE_1]", "[PHONE_2]", "[FOO_1]", "[ORDER_ID_7]"]
+    assert report.restored == ["[PAN_1]", "[UPI_1]"]
+    assert "[PAN_9]" in report.text and "[FOO_1]" in report.text  # left unchanged
+
+
+@pytest.mark.parametrize("text", ["[NAME]", "phone_1 = 3", "PAN 1", "[Foo_1]", "Step 1"])
+def test_report_not_unknown(store, text):
+    assert restore_with_report(text, "s", store).unknown == []
+
+
+def test_report_unknown_session():
+    report = restore_with_report("[PAN_1] and [UPI_2]", "gone", VaultStore(), expected=["[PAN_1]"])
+    assert report.text == "[PAN_1] and [UPI_2]"
+    assert report.restored == [] and report.missing == ["[PAN_1]"]
+    assert report.unknown == ["[PAN_1]", "[UPI_2]"]
+
+
+def test_report_holds_no_values(store):
+    report = restore_with_report("[PAN_1] [UPI_9]", "s", store)
+    fields = repr((report.restored, report.missing, report.unknown))
+    for raw in (PAN, UPI, ACC):
+        assert raw not in fields
 
 
 def test_logs_hold_no_raw_values(store, caplog):
