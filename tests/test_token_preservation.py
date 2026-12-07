@@ -174,8 +174,8 @@ def test_undetected_value_is_reported_as_leaked(analyzer, monkeypatch, tmp_path)
     row = next(csv.DictReader(open(tmp_path / "token_preservation.csv")))
     assert (row["planted_redacted"], row["leaked_upstream"], row["leaked_although_redacted"]) == ("1", "1", "0")
     md = (tmp_path / "token_preservation.md").read_text()
-    assert "**Planted values seen upstream: 1/2.**" in md
-    assert "| IN_VEHICLE_REGISTRATION | 1 | 0 | 1 |" in md
+    assert "**Fully leaked: 1/2. Partially leaked: 0/2.**" in md
+    assert "| IN_VEHICLE_REGISTRATION | 1 | 0 | 1 | 0 |" in md
     assert "- tp-99 IN_VEHICLE_REGISTRATION: `XX 9 XX 99`" in md
     assert "upstream_bodies" in (tmp_path / "raw_token_preservation.jsonl").read_text()
 
@@ -195,7 +195,7 @@ def test_rescore_uses_recorded_bodies_and_keeps_verdicts(no_network, tmp_path):
     assert tp.main(["--rescore", str(path), "--out", str(out)]) == 0
     md = (out / "token_preservation.md").read_text()
     assert "upstream bodies recorded during the run" in md
-    assert "**Planted values seen upstream: 1/2.**" in md
+    assert "**Fully leaked: 1/2." in md
     assert "ok, refusal confirmed" in md
     saved = json.loads((out / "raw_token_preservation.jsonl").read_text())
     assert saved["manual_review"] == "ok, refusal confirmed"
@@ -214,3 +214,71 @@ def test_rescore_replays_offline_when_bodies_are_missing(no_network, monkeypatch
     assert "rebuilt by replaying" in md and "leaked although redacted: 0" in md
     saved = [json.loads(line) for line in (tmp_path / "raw_token_preservation.jsonl").read_text().splitlines()]
     assert all(len(r["upstream_bodies"]) == 1 for r in saved)
+
+
+# --- partial leaks: which characters of a value reached upstream ------------------------------
+
+
+def test_sent_mask_aligns_prompt_and_redacted_message():
+    prompt = "Hi K. Manjunath. Call 98450 12345."
+    mask = tp.sent_mask(prompt, "Hi [PERSON_1]. Call [PHONE_1].")
+    hidden = "".join(ch for ch, sent in zip(prompt, mask) if not sent)
+    assert hidden == "K. Manjunath98450 12345"   # the "." inside "K." is not taken as the literal "."
+    assert tp.sent_mask(prompt, "Hi [PERSON_1]. Call me.") is None  # not a rewrite of the prompt
+    assert all(tp.sent_mask("no tokens here", "no tokens here"))
+
+
+def _score(prompt, content, planted):
+    import json
+    case = {"id": "x", "prompt": prompt, "planted": [{"label": lab, "text": t} for lab, t in planted]}
+    body = json.dumps({"messages": [{"role": "user", "content": content}]})
+    return tp.score_case(case, [], [], "", set(), [body])
+
+
+def test_partial_leaks_are_counted_per_character():
+    row = _score("Call 91 9845012345 or Shri Ramesh Kumar, ask K. Arjun",
+                 "Call 91 [PHONE_1] or Shri Ramesh [PERSON_1], ask K. [PERSON_2]",
+                 [("IN_PHONE", "91 9845012345"), ("PERSON", "Shri Ramesh Kumar"), ("PERSON", "K. Arjun")])
+    phone, person, initial = row["values"]
+    assert (phone["leaked"], phone["partial"], phone["chars_leaked"], phone["chars_total"]) == (False, True, 2, 12)
+    assert (person["leaked"], person["partial"], person["chars_leaked"]) == (False, True, 10)
+    assert (initial["leaked"], initial["partial"], initial["chars_leaked"]) == (False, False, 1)  # 1 char: not counted
+    assert (row["leaked_upstream"], row["partially_leaked"], row["unaligned"]) == (0, 2, 0)
+
+
+def test_fully_sent_and_fully_redacted_values():
+    row = _score("PAN ABCPK1234F, plate KA 05 MJ 1234", "PAN [PAN_1], plate KA 05 MJ 1234",
+                 [("IN_PAN", "ABCPK1234F"), ("IN_VEHICLE_REGISTRATION", "KA 05 MJ 1234")])
+    pan, plate = row["values"]
+    assert (pan["leaked"], pan["partial"], pan["chars_leaked"]) == (False, False, 0)
+    assert (plate["leaked"], plate["partial"], plate["chars_leaked"]) == (True, False, 10)
+
+
+def test_unaligned_message_skips_only_the_partial_check():
+    row = _score("PAN ABCPK1234F", "something else entirely ABCPK1234F", [("IN_PAN", "ABCPK1234F")])
+    v = row["values"][0]
+    assert v["leaked"] is True and v["partial"] is False and v["aligned"] is False
+    assert row["unaligned"] == 1
+
+
+def test_partially_redacted_value_end_to_end(analyzer, monkeypatch, tmp_path):
+    """Live path with a fake LLM: the detector redacts the 10 digits of "91 9845012345" but not
+    the country code, so 2 digits go out in clear and the value is reported partially leaked."""
+    from fastapi.testclient import TestClient
+
+    from desiredact.core.vault import VaultStore
+    from desiredact.server.app import create_app
+
+    value = "91 9845012345"
+    case = {"id": "tp-98", "prompt": f"Text me on {value} tonight",
+            "planted": [{"label": "IN_PHONE", "text": value}]}
+    _echo_transport(monkeypatch)
+    rec = tp.RecordingTransport()
+    app = create_app(settings=config.Settings(groq_api_key="test"), store=VaultStore(), transport=rec)
+    with TestClient(app) as client:
+        assert tp.run_live(client, [case], tmp_path, 0, rec, "test") == 0
+    assert "on 91 [PHONE_1] tonight" in rec.bodies[0], "precondition: the detector leaves the 91 out"
+    md = (tmp_path / "token_preservation.md").read_text()
+    assert "**Fully leaked: 0/1. Partially leaked: 1/1.**" in md
+    assert "| IN_PHONE | 1 | 0 | 0 | 1 |" in md
+    assert "- tp-98 IN_PHONE: `99 9999999999`, 2/12 letters/digits sent in clear" in md

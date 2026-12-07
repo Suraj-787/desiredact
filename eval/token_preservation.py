@@ -16,9 +16,10 @@ test suite can run it.
 Live mode sends every prompt through /v1/chat/completions (fresh session per prompt) and reports:
   * token preservation: tokens restored in the reply / tokens sent (from the gateway's report)
   * correct restoration: redacted planted values that appear verbatim in the final reply
-  * leaks: planted values found in the exact request body that went upstream, checked for EVERY
-    planted value (redacted or not), normalised: case, spaces, dashes, parentheses and +91 ignored.
-    In-process mode only; values the detector missed show up here.
+  * leaks: every planted value (redacted or not) against the exact request body that went upstream.
+    Fully leaked: the whole value is there (normalised: case, spaces, dashes, parentheses, +91
+    ignored). Partially leaked: more than one of its letters/digits reached upstream unredacted,
+    traced by aligning the prompt with the body's user message. In-process mode only.
   * leftover tokens: token-shaped text still in the final reply
   * reply class: refused / needs_real_value (the model asks for the actual data) / engaged, from a
     keyword check; preservation is reported for all replies and for engaged replies only, and each
@@ -166,22 +167,82 @@ def is_leaked(value: str, upstream_bodies: list[str]) -> bool:
     return any(needle in leak_normalise(body_text(b)) for b in upstream_bodies)
 
 
+SENT_TOKEN = re.compile(r"\[[A-Z][A-Z_]*_\d+\]")  # the canonical tokens redact() writes
+
+
+def upstream_user_contents(body: str) -> list[str]:
+    """Contents of the user messages in an upstream request body."""
+    try:
+        data = json.loads(body)
+    except ValueError:
+        return []
+    msgs = data.get("messages") if isinstance(data, dict) else None
+    return [m["content"] for m in msgs or [] if m.get("role") == "user" and isinstance(m.get("content"), str)]
+
+
+def sent_mask(prompt: str, sent: str) -> list[bool] | None:
+    """For each character of ``prompt``: True if it reached upstream unchanged in ``sent``.
+
+    ``sent`` is the prompt with some spans replaced by tokens. Its literal pieces must match the
+    prompt exactly and in order; each token stands for one non-empty replaced span. The anchored
+    regex built from that finds the alignment. None if ``sent`` is not such a rewrite of ``prompt``.
+    """
+    pieces = SENT_TOKEN.split(sent)
+    pattern = "(.+?)".join(re.escape(piece) for piece in pieces)
+    m = re.fullmatch(pattern, prompt, flags=re.DOTALL)
+    if m is None:
+        return None
+    mask = [True] * len(prompt)
+    for g in range(1, len(pieces)):
+        for i in range(m.start(g), m.end(g)):
+            mask[i] = False
+    return mask
+
+
+def chars_leaked(value: str, prompt: str, upstream_bodies: list[str]) -> int | None:
+    """Most letters/digits of ``value`` that reached upstream unredacted, over every occurrence of
+    the value in the prompt and every user message sent for it. None if no message aligns."""
+    masks = [m for b in upstream_bodies for c in upstream_user_contents(b) if (m := sent_mask(prompt, c)) is not None]
+    if not masks:
+        return None
+    best = 0
+    start = prompt.find(value)
+    while start >= 0:
+        idx = [i for i in range(start, start + len(value)) if prompt[i].isalnum()]
+        best = max(best, max(sum(mask[i] for i in idx) for mask in masks))
+        start = prompt.find(value, start + 1)
+    return best
+
+
+def alnum_count(value: str) -> int:
+    return sum(ch.isalnum() for ch in value)
+
+
 def score_case(case: dict, sent: list[str], restored: list[str], reply: str, redacted: set[str],
                upstream_bodies: list[str] | None) -> dict:
     """Pure scoring of one live exchange. ``upstream_bodies``: every request body the gateway sent
     upstream for this case (None when they could not be captured, e.g. --url)."""
     cls, cue = classify_reply(reply)
+    checked = upstream_bodies is not None
+    prompt = case.get("prompt")
     values = []
     for p in case["planted"]:
         was_redacted = p["text"] in redacted
+        n_alnum = alnum_count(p["text"])
+        n_leaked = chars_leaked(p["text"], prompt, upstream_bodies) if checked and prompt else None
+        full = checked and (is_leaked(p["text"], upstream_bodies) or (n_leaked is not None and n_leaked == n_alnum))
         values.append({
             "label": p["label"],
             "text": p["text"],
             "redacted": was_redacted,
             "in_reply": was_redacted and p["text"] in reply,
-            "leaked": None if upstream_bodies is None else is_leaked(p["text"], upstream_bodies),
+            "leaked": full if checked else None,
+            # partly sent in clear: more than one of its letters/digits, but not all of them
+            "partial": (not full and n_leaked is not None and n_leaked >= 2) if checked else None,
+            "chars_leaked": n_alnum if full else n_leaked,
+            "chars_total": n_alnum,
+            "aligned": n_leaked is not None if checked else None,
         })
-    checked = upstream_bodies is not None
     return {
         "id": case["id"],
         "sent": len(sent),
@@ -190,6 +251,8 @@ def score_case(case: dict, sent: list[str], restored: list[str], reply: str, red
         "planted_redacted": sum(v["redacted"] for v in values),
         "planted_in_reply": sum(v["in_reply"] for v in values),
         "leaked_upstream": sum(bool(v["leaked"]) for v in values) if checked else None,
+        "partially_leaked": sum(bool(v["partial"]) for v in values) if checked else None,
+        "unaligned": sum(v["aligned"] is False for v in values) if checked else None,
         "leaked_although_redacted": sum(bool(v["leaked"]) and v["redacted"] for v in values) if checked else None,
         "leftover_tokens": len(TOKEN_SHAPE.findall(reply)),
         "values": values,
@@ -333,6 +396,7 @@ def write_report(rows: list[dict], raw: list[dict], out: Path, where: str) -> st
             c["redacted"] += v["redacted"]
             c["in_reply"] += v["in_reply"]
             c["leaked"] += bool(v["leaked"])
+            c["partial"] += bool(v.get("partial"))
 
     md = ["# Token preservation (live)", "",
           f"{len(rows)} prompts through the {where}; temperature 0; fresh session per prompt.", "",
@@ -358,19 +422,30 @@ def write_report(rows: list[dict], raw: list[dict], out: Path, where: str) -> st
         md += ["Not checked: the request bodies sent upstream were not captured (--url mode).", ""]
     else:
         leaked = [(r["id"], v) for r in rows for v in r["values"] if v["leaked"]]
-        md += ["Every planted value, redacted or not, is searched for in the exact JSON request body sent "
-               "upstream (all its string fields), ignoring case, spaces, dashes, parentheses and a leading +91.", "",
-               f"**Planted values seen upstream: {len(leaked)}/{every['planted']}.** "
-               f"Of these, leaked although redacted: {sum(r['leaked_although_redacted'] for r in rows)} (should be 0). "
-               "A value can be neither redacted as an exact span nor leaked when a redaction covered it "
-               "together with neighbouring text.", "",
-               "| Entity | Planted | Redacted (exact span) | Leaked upstream | Value back in reply |",
-               "|---|---:|---:|---:|---:|"]
-        md += [f"| {lab} | {c['planted']} | {c['redacted']} | {c['leaked']} | {c['in_reply']}/{c['redacted']} |"
+        partial = [(r["id"], v) for r in rows for v in r["values"] if v.get("partial")]
+        unaligned = sum(r.get("unaligned") or 0 for r in rows)
+        md += ["Every planted value, redacted or not, is checked against the exact JSON request body sent upstream.", "",
+               "- **Fully leaked**: the whole value went out in clear: found in any string field of the body "
+               "(ignoring case, spaces, dashes, parentheses and a leading +91), or every one of its letters/digits "
+               "reached upstream unredacted.",
+               "- **Partially leaked**: more than one of its letters/digits reached upstream unredacted, but not all "
+               "(e.g. the `91` of `91 98450 12345`, or `Shri Ramesh` of `Shri Ramesh Kumar`). Characters are traced "
+               "by aligning the prompt with the user message in the body: literal text must match exactly and each "
+               "`[LABEL_N]` token stands for one redacted span.", "",
+               f"**Fully leaked: {len(leaked)}/{every['planted']}. Partially leaked: {len(partial)}/{every['planted']}.** "
+               f"Fully leaked although redacted: {sum(r['leaked_although_redacted'] for r in rows)} (should be 0). "
+               f"Values whose message could not be aligned (partial check skipped): {unaligned}.", "",
+               "| Entity | Planted | Redacted (exact span) | Fully leaked | Partially leaked | Value back in reply |",
+               "|---|---:|---:|---:|---:|---:|"]
+        md += [f"| {lab} | {c['planted']} | {c['redacted']} | {c['leaked']} | {c['partial']} | {c['in_reply']}/{c['redacted']} |"
                for lab, c in sorted(by_label.items())]
         if leaked:
-            md += ["", "Leaked values (shape-masked):", ""]
+            md += ["", "Fully leaked values (shape-masked):", ""]
             md += [f"- {cid} {v['label']}: `{shape(v['text'])}`" for cid, v in leaked]
+        if partial:
+            md += ["", "Partially leaked values (shape-masked; the letters/digits that reached upstream are counted):", ""]
+            md += [f"- {cid} {v['label']}: `{shape(v['text'])}`, {v['chars_leaked']}/{v['chars_total']} "
+                   "letters/digits sent in clear" for cid, v in partial]
     md += ["", "## Manual review", "",
            "Read each reply in `raw_token_preservation.jsonl` (git-ignored) and fill in the verdict: does the "
            "class hold, and does the restored reply make sense?", "",
