@@ -26,7 +26,20 @@ def _tokens(entities):
     return {e.token for e in entities}
 
 
-def test_restored_reply_redacts_to_same_tokens(store):
+@pytest.mark.parametrize(
+    "contact",
+    [
+        "You can call me on [PHONE_1].",
+        pytest.param(
+            "Reach me on [PHONE_1].",
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="step 6: spaCy tags sentence-initial 'Reach' as PERSON and mints [PERSON_2]",
+            ),
+        ),
+    ],
+)
+def test_restored_reply_redacts_to_same_tokens(store, contact):
     clean_1, ents_1 = redact(TURN_1, "s", store)
     first_tokens = _tokens(ents_1)
     assert first_tokens == {
@@ -38,7 +51,7 @@ def test_restored_reply_redacts_to_same_tokens(store):
     llm_reply = (
         "Dear Sir/Madam,\n\nI, [PERSON_1] (PAN [PAN_1]), request a refund of Rs 1,299 for order "
         "#4471. Please credit [BANK_ACCOUNT_1], IFSC [IFSC_1], or pay [UPI_1]. "
-        "You can call me on [PHONE_1]. Documents will be posted to [PINCODE_1].\n\nRegards,\n[PERSON_1]"
+        f"{contact} Documents will be posted to [PINCODE_1].\n\nRegards,\n[PERSON_1]"
     )
     shown = restore(llm_reply, "s", store)
     for value in ("ritvik sharma", "ABCPK1234F", "50100234567890", "560001"):
