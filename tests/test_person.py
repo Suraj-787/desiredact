@@ -384,3 +384,26 @@ def test_lone_first_name_with_context(rec, text, expected):
 )
 def test_lone_capitalised_word_without_name_context(rec, text):
     assert names(rec, text) == []
+
+
+# --- initials are part of the name span ----------------------------------------------------
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("Hi, A. Ramesh here", ["A. Ramesh"]),  # "A." is an initial, bare "A" is a word
+        ("I met Ramesh K. yesterday", ["Ramesh K."]),  # trailing initial keeps its dot
+        ("contact person: Dr. Hrithvi K., phone", ["Hrithvi K."]),
+        ("Mujhe Tanvika P. ko mail likhna hai", ["Tanvika P."]),  # dot before the postposition
+        ("R.K. Laxman ki book", ["R.K. Laxman"]),
+        ("S. Tanvika Rao joined today", ["S. Tanvika Rao"]),
+        ("Send it to M Venkatesh", ["M Venkatesh"]),
+    ],
+)
+def test_initials_in_name_span(found, text, expected):
+    assert found(text, ENTITY) == expected
+
+
+@pytest.mark.parametrize("text", ["A good day. I am fine", "I will send A copy"])
+def test_single_capital_words_are_not_initials(found, text):
+    assert found(text, ENTITY) == []

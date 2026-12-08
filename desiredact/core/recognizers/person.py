@@ -177,6 +177,7 @@ class _Tok:
     text: str
     lower: str
     embedded: bool
+    dot: bool = False  # directly followed by "." ("K. Ramesh", "Ravi K.")
 
     @property
     def is_title_case(self) -> bool:
@@ -184,8 +185,13 @@ class _Tok:
 
     @property
     def is_initial(self) -> bool:
-        # "K. Ramesh", "Ravi K"; "I" and "A" are words, not initials
-        return len(self.text) == 1 and self.text.isupper() and self.text not in "IA"
+        # "K. Ramesh", "Ravi K"; "I" and "A" are words, and initials only with a dot ("A. Rao")
+        return len(self.text) == 1 and self.text.isupper() and (self.text not in "IA" or self.dot)
+
+    @property
+    def span_end(self) -> int:
+        """End offset of this token as the last word of a name: an initial keeps its dot."""
+        return self.end + 1 if self.dot and self.is_initial else self.end
 
     @property
     def is_acronym(self) -> bool:
@@ -204,7 +210,8 @@ def _tokenize(text: str) -> List[_Tok]:
         before = text[m.start() - 1] if m.start() else " "
         after = text[m.end()] if m.end() < len(text) else " "
         embedded = bool(_EMBEDDED_CHUNK.search(chunk)) or before.isdigit() or after.isdigit()
-        out.append(_Tok(m.start(), m.end(), m.group(), m.group().lower(), embedded))
+        dot = text[m.end() : m.end() + 1] == "."
+        out.append(_Tok(m.start(), m.end(), m.group(), m.group().lower(), embedded, dot))
     return out
 
 
@@ -375,7 +382,7 @@ class IndianNameRecognizer(LocalRecognizer):
             ):
                 j = i + 1
             before = text[max(0, t.start - 30) : t.start]
-            after = text[toks[j].end :]
+            after = text[toks[j].span_end :]
             initial = bool(_SENTENCE_START.search(text[: t.start]))
             if _ASK_VERB.search(before) and _ASK_AFTER.match(after):
                 yield i, j, 0.85
@@ -436,7 +443,7 @@ class IndianNameRecognizer(LocalRecognizer):
                 return
         start_i, end_i = offset + s, offset + e
         before = text[max(0, toks[start_i].start - 40) : toks[start_i].start]
-        after = text[toks[end_i].end :]
+        after = text[toks[end_i].span_end :]
         if _WEAK_INTRO.search(before) or _POST_MARKER.match(after):
             score = 0.85
         elif all(t.is_title_case for t in names) and _postposition_context(lex, names, after):
@@ -458,7 +465,7 @@ class IndianNameRecognizer(LocalRecognizer):
                     continue
                 if builder == self._gazetteer_spans and score < 0.85 and _in_address(text, toks[i].start):
                     continue
-                spans.append((toks[i].start, toks[j].end, score, builder.__name__.strip("_")))
+                spans.append((toks[i].start, toks[j].span_end, score, builder.__name__.strip("_")))
         return [self._result(*s) for s in _merge(spans)]
 
     def _result(self, start, end, score, rule) -> RecognizerResult:
@@ -588,7 +595,7 @@ class IndianAwareSpacyRecognizer(SpacyRecognizer):
             first, last = index[id(run[0])], index[id(run[-1])]
             if not self._keep_run(text, all_toks, run, first, last, mostly_function):
                 continue
-            out.append((run[0].start, run[-1].end))
+            out.append((run[0].start, run[-1].span_end))
         return out
 
     def _keep_run(self, text, all_toks, run, first, last, mostly_function) -> bool:
@@ -606,7 +613,7 @@ class IndianAwareSpacyRecognizer(SpacyRecognizer):
             len(names) == 1
             and not lex.gaz(names[0])
             and _SENTENCE_START.search(text[: run[0].start])
-            and _VERB_OBJECT.match(text[run[-1].end :])
+            and _VERB_OBJECT.match(text[run[-1].span_end :])
         ):
             return False
         if all(t.is_acronym and not lex.gaz(t) for t in names):  # "OTP", "KYC", "EMI"
@@ -616,7 +623,7 @@ class IndianAwareSpacyRecognizer(SpacyRecognizer):
                 return False
             if not nxt.is_title_case:
                 break
-        after = text[all_toks[last].end :]
+        after = text[all_toks[last].span_end :]
         if mostly_function:
             anchored = any(lex.gaz(t) and t.lower not in lex.ambiguous for t in names) or (
                 all(t.is_title_case for t in names) and _postposition_context(lex, names, after)
