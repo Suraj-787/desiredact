@@ -18,6 +18,15 @@
 
   const START_SERVER = "uvicorn desiredact.server.app:app --port 8000";
 
+  // Readable names for the preview; unknown types are shown as the server names them.
+  const TYPE_NAMES = {
+    IN_AADHAAR: "Aadhaar", IN_PAN: "PAN", UPI_ID: "UPI ID", IFSC: "IFSC", IN_PHONE: "phone",
+    BANK_ACCOUNT: "bank account", IN_DL: "driving licence", PIN_CODE: "PIN code",
+    IN_VEHICLE_REGISTRATION: "vehicle number", IN_VOTER: "voter ID", IN_PASSPORT: "passport",
+    IN_GSTIN: "GSTIN", EMAIL_ADDRESS: "email", PERSON: "name", CREDIT_CARD: "card number",
+    IP_ADDRESS: "IP address", LITERAL: "token-like text you typed",
+  };
+
   let enabled = true; // until storage answers: fail closed
   chrome.storage.local.get({ enabled: true }).then(
     (v) => (enabled = v.enabled !== false),
@@ -194,11 +203,11 @@
       }
       const count = res.types.filter((t) => t !== "LITERAL").length;
       if (res.count === 0) {
-        if (await submit(composer)) ui.info("DesiRedact: no personal data found, sent as typed.");
+        if (await submit(composer)) ui.info("No personal data found, sent as typed.");
         else ui.warn("The site did not send the message. Press Send again.");
         return;
       }
-      if ((await ui.preview(res, count)) !== "send") {
+      if ((await ui.preview(res)) !== "send") {
         return ui.info("Not sent. Your message is still in the box.");
       }
       if (!composer.isConnected || readComposer(composer) !== original) {
@@ -275,11 +284,15 @@
       } else notice("warn", `${res.message} Nothing was sent.`);
     }
 
-    function preview(res, count) {
+    function preview(res) {
+      const count = res.types.length;
       const root = mount();
       root.querySelector(".backdrop")?.remove();
       const byType = {};
-      for (const t of res.types) byType[t] = (byType[t] || 0) + 1;
+      for (const t of res.types) {
+        const name = TYPE_NAMES[t] || t;
+        byType[name] = (byType[name] || 0) + 1;
+      }
       const summary = Object.entries(byType)
         .map(([t, n]) => (n > 1 ? `${t} ×${n}` : t))
         .join(", ");
