@@ -1,5 +1,6 @@
 # Festival / ritual words: a gazetteer name followed by one of these is not a person
-# ("Ganesh Chaturthi", "Durga puja", "Gandhi Jayanti"), in any letter case.
+# ("Ganesh Chaturthi", "Durga puja", "Gandhi Jayanti"), in any letter case. Only the word that
+# comes second is listed: "bandhan", not "raksha" (Raksha is also a first name).
 chaturthi puja jayanti janmashtami navratri diwali deepavali holi eid christmas pongal onam
-ugadi sankranti dussehra dasara raksha bandhan lohri baisakhi chhath ashtami navami
+ugadi sankranti dussehra dasara bandhan lohri baisakhi chhath ashtami navami
 ekadashi purnima amavasya

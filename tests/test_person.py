@@ -88,6 +88,7 @@ def test_scores(rec, text, score):
     [
         "Ganesh Chaturthi holidays",  # festival
         "Durga puja pandal",
+        "Raksha Bandhan ki chhutti",
         "Gandhi Jayanti is a holiday",
         "Office in Anna Nagar",  # place
         "Land at Indira Gandhi International Airport",
@@ -407,3 +408,7 @@ def test_initials_in_name_span(found, text, expected):
 @pytest.mark.parametrize("text", ["A good day. I am fine", "I will send A copy"])
 def test_single_capital_words_are_not_initials(found, text):
     assert found(text, ENTITY) == []
+
+
+def test_first_word_of_a_festival_name_is_still_a_name(found):
+    assert found("Raksha Kari ka DL number dekh lo", ENTITY) == ["Raksha Kari"]
