@@ -31,7 +31,7 @@ uvicorn desiredact.server.app:app --port 8000
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /health` | status, configured model, whether an API key is set |
+| `GET /health` | status, configured model, whether an API key is set, token labels |
 | `POST /redact` | `{session_id, text, entities?, taken?}` → clean text + token list (used by the extension) |
 | `POST /restore` | `{session_id, text, expected?}` → text with real values + restore report |
 | `POST /v1/chat/completions` | OpenAI-compatible gateway: redact → Groq → restore |
@@ -195,7 +195,9 @@ After changing a file in `extension/`, click the reload icon on the DesiRedact c
   reused within a conversation: after a server restart a new value becomes `[PAN_2]`, and old
   replies keep showing `[PAN_1]` as a token rather than someone else's value. The extension
   stores only session ids, chat addresses and the highest number per token type (at most 200
-  chats); values stay in the server's memory.
+  chats); values stay in the server's memory. At send time it also reserves the token numbers
+  shown in the open chat, so a chat it has no record of (used before an update, or dropped by
+  the cap) never reuses a number either.
 - **Fails closed:** if the server is not running or answers with an error, or the redacted text
   cannot be put into the message box, nothing is sent and a red notice explains why.
 

@@ -197,7 +197,9 @@ numbers (section L checks this), so an old token never shows a different value.
 ## L. Reload and sessions
 
 Each conversation has its own session, keyed by its address (`/c/…` on ChatGPT, `/chat/…` on
-Claude). Use a chat that already holds the message from B.
+Claude). Start a **new chat** for this section and send the message from B in it first. A chat
+used before the server was restarted (for example the chat from J) cannot show its old values
+any more; the last check below uses one.
 
 - [ ] Reload the chat tab. Earlier replies show the real values again (server not restarted,
       less than an hour idle).
@@ -214,6 +216,10 @@ Claude). Use a chat that already holds the message from B.
       shows `LMNPK5555Z`.
 - [ ] Reload that tab. Replies from before the restart show `[PAN_1]` as a token (the server no
       longer has its value); they never show `LMNPK5555Z`.
+- [ ] **A chat with old tokens:** open an older chat whose replies show `[PAN_1]` as a token
+      (for example the chat used for A–K). Send `My PAN is QRSPK2468T`. The dialog shows
+      `[PAN_2]` (or higher), never `[PAN_1]`: numbers shown in the chat are never reused, even
+      for a chat the extension has no record of.
 
 ## M. Extension reloaded under an open tab
 

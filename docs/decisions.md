@@ -183,8 +183,16 @@ right. Keying by conversation also means the same chat in two tabs agrees on its
 two different chats never share a value. Persisting values was rejected: no raw value may be
 written to disk. The cost is that tokens from before a restart stay tokens on screen.
 
+**Addition (found in manual testing).** A chat used before this change, or dropped by the
+200-chat cap, has no stored numbers, so its first new value took `[PAN_1]` again. At send time
+the extension now also reads the token numbers shown in the open chat (your own messages always
+show the tokens the site received) and raises `taken` to cover them. Only numbers leave the
+page. Labels are filtered against `token_labels` from `/health`, because the server rejects
+unknown labels and an LLM reply can contain token-shaped text such as `WIDGET_7`.
+
 **Test.** `tests/test_taken.py`: reservation never lowers counters; bad `taken` is a 422;
 after a fresh `VaultStore` with `taken={"PAN": 1}` a new PAN becomes `[PAN_2]` and `[PAN_1]` is
 reported unknown, not restored. `tests/js/sessions.test.js`: adoption, two tabs sharing one
 chat's session, separate chats never sharing one, the 200-chat cap, and that the stored state
-holds no values. The checklist (section L) repeats these on the real sites.
+holds no values; `raise` keeps known labels and sane numbers only. `tests/js/tokens.test.js`:
+`highestNumbers` reads the numbers from token variants and skips non-tokens. The checklist (section L) repeats these on the real sites.

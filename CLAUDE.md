@@ -47,6 +47,8 @@ desiredact/
    A token number is never reused within a conversation: the extension sends `taken` (highest
    number per token type it has seen) with `/redact`, so after a server restart or idle expiry
    new values continue above it and old tokens stay tokens instead of showing a wrong value.
+   `taken` also covers the token numbers shown in the open chat, so a chat with no stored
+   numbers (used before an update, or dropped by the cap) never reuses one.
    The extension stores only session ids, conversation addresses and these numbers (at most 200
    conversations, least recently used dropped), never values or message text. The server
    validates `taken` (known types, 0–99999) and keeps values in memory only.
