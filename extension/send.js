@@ -188,6 +188,7 @@
     try {
       const res = await P.ask({ type: "redact", text: original });
       if (!res.ok) return ui.serverProblem(res);
+      P.events.dispatchEvent(new CustomEvent("redacted", { detail: { tokens: res.tokens } }));
       if (!composer.isConnected || readComposer(composer) !== original) {
         return ui.warn("The message changed while DesiRedact was checking it. Nothing was sent; press Send again.");
       }

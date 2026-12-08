@@ -25,7 +25,8 @@
         "sites.js",
         "tokens.js",
         "page.js",
-        "send.js"
+        "send.js",
+        "restore.js"
       ],
       "run_at": "document_start"
     }

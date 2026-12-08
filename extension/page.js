@@ -66,5 +66,8 @@
     });
   }
 
-  root.DesiRedactPage = { site, ask, isVisible, queryFirstVisible, closestAny, findComposer, findSendButton, waitFor };
+  // Events between the content scripts. "redacted": the server issued tokens for this tab.
+  const events = new EventTarget();
+
+  root.DesiRedactPage = { site, ask, events, isVisible, queryFirstVisible, closestAny, findComposer, findSendButton, waitFor };
 })(globalThis);
