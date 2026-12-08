@@ -6,6 +6,6 @@ __pycache__/
 .env
 .env.*
 !.env.example
-eval/results/raw_*
+eval/results/**/raw_*
 .DS_Store
 eval/results/archive/
