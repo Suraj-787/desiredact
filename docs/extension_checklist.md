@@ -113,6 +113,11 @@ Repeat my PAN ABCPK1234F and UPI ritvik@okhdfcbank back to me as a bulleted list
 - [ ] Click the site's **copy** button on the reply and paste it into a text editor: it contains
       the **tokens**, not the values. This is expected: restoring is display-only.
 - [ ] Your own message bubble still shows the tokens. This is also expected.
+- [ ] **ChatGPT email/letter block** ("Request for Refund" card with *Recipients* and
+      *Connect email*): values are shown in it too. Its copy button copies tokens.
+- [ ] Click into that block to edit it. The **tokens come back** while it is editable, so an
+      edit never puts a real value into ChatGPT's draft. When you leave edit mode the values
+      show again. If values stay visible while the block is editable, stop and report it.
 
 ## F. Nothing to redact (hard negatives)
 
