@@ -1,0 +1,11 @@
+# Companies, banks, apps and brands often named in Indian chat: never a person.
+# Surnames that are also company names (Bajaj, Tata, Birla, Godrej, Mahindra) are NOT listed:
+# they are people too; "Bajaj Auto" is handled by the company-head words in non_name_words.txt.
+jio airtel vodafone vi bsnl mtnl idea paytm phonepe gpay googlepay bhim flipkart amazon
+myntra ajio swiggy zomato ola uber rapido zepto blinkit bigbasket instamart meesho nykaa
+irctc makemytrip goibibo redbus ixigo cred groww zerodha upstox angelone hdfc icici sbi
+axis kotak idfc indusind pnb canara baroda bob uco iob federal bandhan rbl yesbank
+reliance infosys wipro tcs hcl cognizant accenture lic maruti suzuki hyundai honda toyota
+hero tvs bajajauto netflix hotstar jiocinema youtube whatsapp instagram facebook gmail
+google microsoft apple samsung xiaomi redmi oneplus vivo oppo realme dmart bigbazaar
+croma tanishq lenskart urbanclap urbancompany dunzo bookmyshow policybazaar

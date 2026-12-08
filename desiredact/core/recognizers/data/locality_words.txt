@@ -1,0 +1,6 @@
+# Address words that make the capitalised words before them a locality or building even when
+# typed in lower case ("Shanti Niketan colony", "Ganesh Kunj society"). Unlike
+# non_name_words.txt (counted only when capitalised: "Priya cross-checked"), these are not
+# words a sentence about a person continues with.
+colony layout apartments apartment appartment society nagar enclave vihar sector bagh
+niketan nivas niwas kunj krupa kripa residency mohalla chawl basti nilayam halli palya

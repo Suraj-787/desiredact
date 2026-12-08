@@ -9,3 +9,16 @@ circle junction gate bazaar bazar market mall cinema theatre hotel restaurant ca
 foundation samiti sangh party sabha award yojana scheme mission institute academy centre
 center society apartments apartment towers tower complex vihar enclave extension cross
 main sector block phase stage international
+# localities, buildings and houses ("Vasant Bagh", "Sai Krupa", "Shanti Niketan", "X Place")
+bagh baug krupa kripa kunj niketan lok place puram pur pura nivas niwas nilayam nilaya
+illam mane gruha griha dham kutir kuteer villa villas residency residence heights gardens
+garden greens homes plaza arcade mansion manor court avenue lane gali mohalla basti chawl
+wadi wada palya halli peth pet ganj abad garh kshetra nilay sadanam bhawanam estate
+township city nagari puri bhoomi kendra kendram
+# company / brand heads ("Bajaj Auto", "Dr. Reddy's Laboratories", "Tata Motors")
+auto motors finance finserv fincorp laboratories labs pharma pharmaceuticals steel steels
+power energy telecom communications infotech infosystems systems software tech digital
+capital securities insurance foods retail paints cement textiles chemicals electronics
+electricals airways airlines logistics housing realty properties developers builders
+constructions group holdings corporation corp co company inc llp consultancy consultants
+agency agencies traders stores store mart jewellers sweets studio studios media

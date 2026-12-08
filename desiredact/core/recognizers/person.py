@@ -90,6 +90,54 @@ _NON_PERSON_OWNERS = frozenset(
 )
 
 
+# One-word localities: "Saraswathipuram", "Rajajinagar", "Kengeri Halli", "Secunderabad".
+_PLACE_SUFFIX = re.compile(
+    r"^[a-z]{3,}(?:puram|pur|nagar|abad|ganj|halli|palya|peth|wadi|garh|pura|guda|gudi|"
+    r"patnam|patti|palayam|bagh|kunj|vihar|kere)$"
+)
+
+# A PERSON candidate inside an address, after the house number, is a locality or building:
+# "address 160/27, Shanti Niketan, Kakkanad" -- unless a c/o-type marker or a name intro
+# comes in between ("Flat 4B, c/o Ramesh Kumar").
+_ADDRESS_CUE = re.compile(
+    r"\b(?:address|addr|pata|deliver(?:y)?\s+to|ship\s+to|residing\s+at|resident\s+of|r/o|"
+    r"located\s+at|flat(?:\s+no)?|house(?:\s+no)?|h\.?\s?no|plot(?:\s+no)?|door\s+no|"
+    r"shop\s+no|ward(?:\s+no)?)\b\.?",
+    re.IGNORECASE,
+)
+_HOUSE_NO = re.compile(r"(?<![\w/])#?\s*\d{1,5}[A-Za-z]?(?:\s*[/-]\s*\d{1,5}[A-Za-z]?)*(?![\w/])")
+_ADDRESS_RESET = re.compile(
+    r"\b(?:c/o|s/o|w/o|d/o|care\s+of|attn|attention|name|naam|recipient|receiver|contact)\b",
+    re.IGNORECASE,
+)
+_SENTENCE_BREAK = re.compile(r"[\n?!]|[.]\s+(?=[A-Z][a-z])")
+
+
+def _in_address(text: str, start: int) -> bool:
+    """Does ``start`` come after the house number of an address in the same sentence?"""
+    window = text[max(0, start - 120) : start]
+    breaks = list(_SENTENCE_BREAK.finditer(window))
+    if breaks:
+        window = window[breaks[-1].end() :]
+    cues = list(_ADDRESS_CUE.finditer(window))
+    if not cues:
+        return False
+    rest = window[cues[-1].end() :]
+    number = _HOUSE_NO.search(rest)
+    if not number:
+        return False
+    return not _ADDRESS_RESET.search(rest[number.end() :])
+
+
+# "Reach me on ...", "Ping us at ...": a capitalised word at the start of a sentence followed
+# by an object pronoun or article is a verb, not a name.
+_VERB_OBJECT = re.compile(
+    r"^[ \t]+(?:me|us|him|her|them|it|my|our|your|his|their|the|a|an|this|that|these|those)\b",
+    re.IGNORECASE,
+)
+_SENTENCE_START = re.compile(r"(?:^|[.!?:;\n]|\s-)\s*[\"'(]?$")
+
+
 @dataclass
 class _Tok:
     start: int
@@ -115,6 +163,8 @@ class _Tok:
 def _tokenize(text: str) -> List[_Tok]:
     out = []
     for m in _WORD.finditer(text):
+        if m.group() in ("s", "S") and m.start() and text[m.start() - 1] in "'’":
+            continue  # possessive: "Reddy's Laboratories" -> Reddy, Laboratories
         # chunk = surrounding non-space run; tokens inside e-mails / UPI ids / URLs are skipped
         cs = text.rfind(" ", 0, m.start()) + 1
         ce = text.find(" ", m.end())
@@ -136,16 +186,31 @@ class _Lex:
         self.places = lx.places()
         self.festivals = lx.festivals()
         self.institutions = lx.non_name_words()
+        self.localities = lx.locality_words()
+        self.brands = lx.brands()
 
     def blocks(self, t: _Tok) -> bool:
         """Does this token, following a name, make it a festival / place / institution?"""
-        return t.lower in self.festivals or (t.lower in self.institutions and t.is_title_case)
+        return (
+            t.lower in self.festivals
+            or t.lower in self.localities
+            or (t.lower in self.institutions and t.is_title_case)
+        )
+
+    def place(self, t: _Tok) -> bool:
+        return t.lower in self.places or bool(_PLACE_SUFFIX.match(t.lower))
 
     def gaz(self, t: _Tok) -> bool:
         return t.lower in self.first or t.lower in self.surnames
 
     def excluded(self, t: _Tok) -> bool:
-        return t.embedded or t.lower in self.stop or t.lower in self.places or self.blocks(t)
+        return (
+            t.embedded
+            or t.lower in self.stop
+            or t.lower in self.brands
+            or (self.place(t) and not self.gaz(t))
+            or (self.blocks(t) and not self.gaz(t))
+        )
 
     def function_word(self, t: _Tok) -> bool:
         """Never part of a name: a function / chat word or a chunk of an id. Initials are not."""
@@ -217,7 +282,7 @@ class IndianNameRecognizer(LocalRecognizer):
         """Is the span ending at toks[j] followed by a festival / place / institution word?"""
         k = j
         for _ in range(2):
-            if k + 1 >= len(toks) or not re.fullmatch(r"[ \t]+", text[toks[k].end : toks[k + 1].start]):
+            if k + 1 >= len(toks) or not re.fullmatch(r"(?:['’]s)?[ \t]+", text[toks[k].end : toks[k + 1].start]):
                 return False
             k += 1
             if self.lex.blocks(toks[k]):
@@ -332,6 +397,8 @@ class IndianNameRecognizer(LocalRecognizer):
         for builder in (self._title_spans, self._intro_spans, self._gazetteer_spans):
             for i, j, score in builder(text, toks):
                 if self._blocked(text, toks, j):
+                    continue
+                if builder == self._gazetteer_spans and score < 0.85 and _in_address(text, toks[i].start):
                     continue
                 spans.append((toks[i].start, toks[j].end, score, builder.__name__.strip("_")))
         return [self._result(*s) for s in _merge(spans)]
@@ -471,9 +538,18 @@ class IndianAwareSpacyRecognizer(SpacyRecognizer):
         names = [t for t in run if not t.is_initial]
         if not names:
             return False
-        if any(lex.blocks(t) for t in run):
+        if any(lex.blocks(t) for t in run[1:]) or (lex.blocks(run[0]) and not lex.gaz(run[0])):
             return False
-        if all(t.lower in lex.places for t in names):
+        if all(lex.place(t) or t.lower in lex.brands for t in names):
+            return False
+        if _in_address(text, run[0].start):
+            return False
+        if (
+            len(names) == 1
+            and not lex.gaz(names[0])
+            and _SENTENCE_START.search(text[: run[0].start])
+            and _VERB_OBJECT.match(text[run[-1].end :])
+        ):
             return False
         if all(t.is_acronym and not lex.gaz(t) for t in names):  # "OTP", "KYC", "EMI"
             return False

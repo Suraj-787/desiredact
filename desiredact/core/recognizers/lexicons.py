@@ -47,6 +47,14 @@ def chat_words() -> FrozenSet[str]:
     return load("chat_words")
 
 
+def locality_words() -> FrozenSet[str]:
+    return load("locality_words")
+
+
+def brands() -> FrozenSet[str]:
+    return load("brands")
+
+
 def non_name_words() -> FrozenSet[str]:
     return load("non_name_words")
 

@@ -285,3 +285,57 @@ def test_hinglish_chat_has_no_person(found, text):
 )
 def test_names_survive_in_hinglish(found, text, expected):
     assert found(text, ENTITY) == expected
+
+
+# --- localities, buildings, companies, sentence-initial verbs ----------------------------
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Deliver to Flat 9C, Gopal Krupa Apartments, Ashok Bagh, Nashik",
+        "House 7, Mohan Niketan colony, Thrissur",  # lower-case locality word
+        "Plot 44/2, Sunita Kunj, near the water tank",  # after the house number in an address
+        "Address: 18-3, Kavita Nivas, Hubli",
+        "Pickup from Rajiv Place metro gate 3",
+        "Courier to Anandapuram post office",  # one-word locality (place suffix)
+        "Ramesh Nagar market is closed today",
+        "Order for Dr. Gupta's Laboratories",  # possessive + company head
+        "Kapoor Motors ka service centre",
+        "Sharma Finance se loan liya",
+        "Jio ka recharge karna hai",  # brand
+        "Paytm se payment fail hua",
+    ],
+)
+def test_places_and_companies_are_not_people(found, text):
+    assert found(text, ENTITY) == []
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("Flat 9C, c/o Ramesh Kumar, Indiranagar", ["Ramesh Kumar"]),  # c/o resets the address
+        ("My address is 12 MG Road and my name is Ritvik Sharma", ["Ritvik Sharma"]),
+        ("Neha Sharma lives at 12 Gandhi Road", ["Neha Sharma"]),  # name before the address
+        ("Krupa Patel will call", ["Krupa Patel"]),  # gazetteer name that is also a building word
+        ("Ritvik's laptop is with Neha", ["Ritvik", "Neha"]),
+    ],
+)
+def test_names_near_addresses_kept(found, text, expected):
+    assert found(text, ENTITY) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Reach me on the office number",
+        "Ping us at the helpdesk",
+        "Message me after lunch",
+        "Thanks. Whatsapp me the details",
+    ],
+)
+def test_sentence_initial_verb_is_not_a_name(found, text):
+    assert found(text, ENTITY) == []
+
+
+def test_sentence_initial_name_before_pronoun_kept(found):
+    assert found("Neha me se kisi ko bata degi", ENTITY) == ["Neha"]
