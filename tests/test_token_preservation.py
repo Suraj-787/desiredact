@@ -262,14 +262,14 @@ def test_unaligned_message_skips_only_the_partial_check():
 
 
 def test_partially_redacted_value_end_to_end(analyzer, monkeypatch, tmp_path):
-    """Live path with a fake LLM: the detector redacts the 10 digits of "91 9845012345" but not
-    the country code, so 2 digits go out in clear and the value is reported partially leaked."""
+    """Live path with a fake LLM: the detector redacts the 10 digits of "9845012345 x42" but not
+    the extension, so 3 characters go out in clear and the value is reported partially leaked."""
     from fastapi.testclient import TestClient
 
     from desiredact.core.vault import VaultStore
     from desiredact.server.app import create_app
 
-    value = "91 9845012345"
+    value = "9845012345 x42"
     case = {"id": "tp-98", "prompt": f"Text me on {value} tonight",
             "planted": [{"label": "IN_PHONE", "text": value}]}
     _echo_transport(monkeypatch)
@@ -277,8 +277,8 @@ def test_partially_redacted_value_end_to_end(analyzer, monkeypatch, tmp_path):
     app = create_app(settings=config.Settings(groq_api_key="test"), store=VaultStore(), transport=rec)
     with TestClient(app) as client:
         assert tp.run_live(client, [case], tmp_path, 0, rec, "test") == 0
-    assert "on 91 [PHONE_1] tonight" in rec.bodies[0], "precondition: the detector leaves the 91 out"
+    assert "on [PHONE_1] x42 tonight" in rec.bodies[0], "precondition: the extension is left out"
     md = (tmp_path / "token_preservation.md").read_text()
     assert "**Fully leaked: 0/1. Partially leaked: 1/1.**" in md
     assert "| IN_PHONE | 1 | 0 | 0 | 1 |" in md
-    assert "- tp-98 IN_PHONE: `99 9999999999`, 2/12 letters/digits sent in clear" in md
+    assert "- tp-98 IN_PHONE: `9999999999 x99`, 3/13 letters/digits sent in clear" in md

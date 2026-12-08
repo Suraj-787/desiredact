@@ -53,6 +53,56 @@ def test_landline_needs_context(found):
     assert found("080-23456789", ENTITY) == []
 
 
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("phone 0821 234 5678.", "0821 234 5678"),  # 4-digit STD, grouped subscriber
+        ("contact person: Dr. Rao, 040 4449 2591", "040 4449 2591"),
+        ("call (080) 2345 6789", "(080) 2345 6789"),
+        ("tel 0484-2345678", "0484-2345678"),
+        ("office +91 80 2345 6789", "+91 80 2345 6789"),  # country code, no trunk 0
+        ("clinic: +91-821-2345678", "+91-821-2345678"),
+        ("fax 0091 80 23456789", "0091 80 23456789"),
+        ("call 91 80 2345 6789", "91 80 2345 6789"),
+    ],
+)
+def test_landline_forms(found, text, expected):
+    assert found(text, ENTITY) == [expected]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "+91 80 2345 678",  # 9 national digits
+        "office 0821 234 56789",  # 12 digits with the trunk 0
+        "ref 0821 234 5678",  # negative cue
+        "0221 234 5678",  # trunk landline, no cue (STD 022: not a mobile shape)
+        "call 91 80 2345 67890",  # 11 national digits
+        "price 0123 4567 890",  # STD cannot start with 0
+    ],
+)
+def test_landline_near_miss(found, text):
+    assert found(text, ENTITY) == []
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("mobile 91 98765 43210", "91 98765 43210"),  # "91" stays inside the span
+        ("whatsapp 91-9876543210", "91-9876543210"),
+        ("mob 919876543210", "919876543210"),
+        ("Text me on +91 98765 43210", "+91 98765 43210"),
+    ],
+)
+def test_country_code_inside_span(found, text, expected):
+    assert found(text, ENTITY) == [expected]
+
+
+@pytest.mark.parametrize("text", ["919876543210", "Order 91 98765 43210", "txn 919876543210"])
+def test_91_prefix_negatives(found, text):
+    assert found(text, ENTITY) == []
+
+
 # --- near-misses -----------------------------------------------------------------
 
 @pytest.mark.parametrize(
