@@ -1,6 +1,7 @@
 """Custom DesiRedact recognizers (one module per entity type)."""
 
 from .bank_account import BankAccountRecognizer
+from .card import GuardedCreditCardRecognizer
 from .driving_licence import InDrivingLicenceRecognizer
 from .gstin import InGstinChecksumRecognizer
 from .ifsc import IfscRecognizer
@@ -14,6 +15,7 @@ from .voter import InVoterOldFormatRecognizer
 
 __all__ = [
     "BankAccountRecognizer",
+    "GuardedCreditCardRecognizer",
     "IfscRecognizer",
     "InGstinChecksumRecognizer",
     "InDrivingLicenceRecognizer",

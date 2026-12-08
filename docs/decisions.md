@@ -136,3 +136,16 @@ GSTIN structure passes. A wrong check character without a cue is most likely som
 wrong check character *next to* "GSTIN" is most likely a typo. Its middle ten characters are
 still a real PAN, so dropping it outright would leak that PAN. The check catches every
 single-character substitution (`tests/test_gstin.py`).
+
+## D8. CREDIT_CARD needs card grouping or a card cue
+
+**Decision.** Our engine runs `GuardedCreditCardRecognizer`, a subclass of Presidio's
+`CreditCardRecognizer` with the same pattern and Luhn check. A match is kept if:
+- it is grouped like a printed card (4-4-4-4 or Amex 4-6-5, one separator throughout) and no
+  negative cue is nearest, or
+- a card cue (card, credit, debit, visa, rupay ...) is the nearest cue.
+
+**Why.** One random digit string in ten passes Luhn. Indian order ids, tracking numbers and
+account numbers are 13–19 digits, so Presidio redacted them as cards (synthetic set: `My order
+1086…` was a CREDIT_CARD false alarm). Real card numbers in chat are either printed in groups or
+named as a card. A Luhn-valid number next to an account cue now goes to BANK_ACCOUNT instead.

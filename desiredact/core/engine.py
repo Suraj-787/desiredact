@@ -2,9 +2,9 @@
 
 The registry holds:
 
-* Presidio's English recognizers that produce an entity on the allow-list (EMAIL_ADDRESS,
-  CREDIT_CARD, IP_ADDRESS); the rest (US_*, UK_NHS, IBAN, URL, DATE_TIME, generic
-  PHONE_NUMBER, ...) are not loaded at all;
+* Presidio's English recognizers that produce an entity on the allow-list: EMAIL_ADDRESS,
+  IP_ADDRESS, and CREDIT_CARD as a subclass that also wants card grouping or a card cue (D8).
+  The rest (US_*, UK_NHS, IBAN, URL, DATE_TIME, generic PHONE_NUMBER, ...) are not loaded;
 * Presidio's Indian recognizers, which ship **disabled** (``enabled: false`` in
   presidio_analyzer/conf/default_recognizers.yaml) and are enabled here explicitly, unchanged,
   except IN_VEHICLE_REGISTRATION: Presidio's matches only compact plates and keeps unknown state
@@ -37,6 +37,7 @@ from presidio_analyzer.predefined_recognizers import (
 
 from .recognizers import (
     BankAccountRecognizer,
+    GuardedCreditCardRecognizer,
     IfscRecognizer,
     InDrivingLicenceRecognizer,
     InGstinChecksumRecognizer,
@@ -149,8 +150,9 @@ def build_registry(nlp_engine=None) -> RecognizerRegistry:
     registry = RecognizerRegistry(supported_languages=[LANGUAGE])
     registry.load_predefined_recognizers(languages=[LANGUAGE], nlp_engine=nlp_engine)
     allowed = set(REDACT_ENTITIES)
+    replaced = {"SpacyRecognizer", "CreditCardRecognizer"}  # by our subclasses below
     for rec in list(registry.recognizers):
-        if rec.name == "SpacyRecognizer" or not allowed & set(rec.supported_entities):
+        if rec.name in replaced or not allowed & set(rec.supported_entities):
             registry.remove_recognizer(rec.name)
     for cls in INDIAN_BUILTIN_RECOGNIZERS:
         registry.add_recognizer(cls())
@@ -165,6 +167,7 @@ def build_registry(nlp_engine=None) -> RecognizerRegistry:
         InPassportCueRecognizer(),  # Presidio's stays; this adds the numbers it rejects (D6)
         InVoterOldFormatRecognizer(),  # Presidio's stays; this adds the pre-national format
         InGstinChecksumRecognizer(),  # Presidio's GSTIN + the check character (D7)
+        GuardedCreditCardRecognizer(),  # Presidio's Luhn check + card shape or cue (D8)
         IndianNameRecognizer(),
         IndianAwareSpacyRecognizer(),
     ):

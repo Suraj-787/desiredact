@@ -39,6 +39,29 @@ def test_registry_only_loads_allowed_recognizers():
     assert not {"UsSsnRecognizer", "NhsRecognizer", "DateRecognizer", "PhoneRecognizer"} & names
 
 
+def test_no_foreign_id_recognizer_is_loaded():
+    from presidio_analyzer import RecognizerRegistry
+
+    vanilla = RecognizerRegistry()
+    vanilla.load_predefined_recognizers(languages=["en"])
+    foreign = {
+        r.name for r in vanilla.recognizers
+        if any(e.split("_")[0] in {"US", "UK", "AU", "SG", "ES", "IT", "PL", "FI", "KR", "TH"}
+               or e in {"IBAN_CODE", "MEDICAL_LICENSE", "NRP", "CRYPTO", "PHONE_NUMBER"}
+               for e in r.supported_entities)
+    }
+    assert foreign  # the vanilla registry does ship them
+    assert not foreign & {r.name for r in build_registry().recognizers}
+
+
+def test_foreign_id_shapes_get_no_foreign_label():
+    text = (
+        "SSN 123-45-6789, ITIN 912-34-5678, US passport 912803456, routing 021000021, "
+        "IBAN GB82WEST12345698765432, driver license D1234567, ABN 51 824 753 556"
+    )
+    assert analyze(text) == []
+
+
 @pytest.mark.parametrize(
     "text",
     [
