@@ -11,6 +11,9 @@
 // Keys per site:
 //   composer          the message box (contenteditable or textarea). Only visible matches count.
 //   sendButton        the button that sends the message (not the stop or voice button).
+//   conversationPath  regex sources matched against the page's path; group 1 is the chat's id.
+//                     A conversation keeps one server session (sessions.js). No match = a new
+//                     chat that has no address yet.
 //   userMessage       one of *your own* messages. Tokens are restored for display everywhere on
 //                     the page except inside these (they show what the site received) and
 //                     inside anything editable. Replies are not located by selector at all:
@@ -33,6 +36,8 @@
         "button#composer-submit-button",
         'button[aria-label="Send prompt"]',
       ],
+      // chatgpt.com/c/<id>, and chats inside a project: /g/<project>/c/<id>
+      conversationPath: ["^/(?:g/[^/]+/)?c/([A-Za-z0-9-]+)"],
       // Dec 2026: the user's bubble is div.bg-user-message (data-message-author-role is gone).
       userMessage: [".bg-user-message", '[data-message-author-role="user"]'],
     },
@@ -50,6 +55,7 @@
         'button[aria-label="Send Message"]',
         'button[data-testid="send-button"]',
       ],
+      conversationPath: ["^/chat/([A-Za-z0-9-]+)"], // claude.ai/chat/<uuid>
       userMessage: ['[data-testid="user-message"]'],
     },
   };
@@ -62,7 +68,16 @@
     return null;
   }
 
-  const api = { SITES, siteFor };
+  /** "chatgpt:<id>" for a conversation's path, or null (new chat, settings ...). */
+  function conversationKey(site, pathname) {
+    for (const src of site.conversationPath || []) {
+      const m = new RegExp(src).exec(pathname);
+      if (m && m[1]) return `${site.id}:${m[1]}`;
+    }
+    return null;
+  }
+
+  const api = { SITES, siteFor, conversationKey };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.DesiRedactSites = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

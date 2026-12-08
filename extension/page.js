@@ -6,8 +6,36 @@
 
   const site = root.DesiRedactSites.siteFor(location.hostname);
 
+  // Sessions follow the conversation (background.js, sessions.js). A new chat has no address
+  // until its first message is sent; that message uses the tab's session. When the address
+  // appears, the first message from it asks the conversation to adopt the tab's session. Only
+  // within ADOPT_WINDOW_MS of a message actually sent from the new chat, so a cancelled draft
+  // or a temporary chat (which never gets an address) cannot hand its session to an old chat
+  // opened later.
+  const ADOPT_WINDOW_MS = 60 * 1000;
+  let newChatSentAt = 0;
+
+  /** "chatgpt:<id>" for the open conversation, or null on a new chat. */
+  function conversation() {
+    return site ? root.DesiRedactSites.conversationKey(site, location.pathname) : null;
+  }
+
+  /** send.js: about to submit (before the site can change the address), and the outcome. */
+  function noteSending() {
+    if (!conversation()) newChatSentAt = Date.now();
+  }
+  function noteNotSent() {
+    newChatSentAt = 0;
+  }
+
   /** Message the background worker. Never throws: failures come back as {ok: false, ...}. */
   async function ask(msg) {
+    if (msg.type === "redact" || msg.type === "restore") {
+      const conv = conversation();
+      const adopt = !!conv && newChatSentAt > 0 && Date.now() - newChatSentAt < ADOPT_WINDOW_MS;
+      if (conv) newChatSentAt = 0; // only the first message from the new address adopts
+      msg = { ...msg, conversation: conv, adopt };
+    }
     if (!chrome.runtime || !chrome.runtime.id) {
       return {
         ok: false,
@@ -69,5 +97,5 @@
   // Events between the content scripts. "redacted": the server issued tokens for this tab.
   const events = new EventTarget();
 
-  root.DesiRedactPage = { site, ask, events, isVisible, queryFirstVisible, closestAny, findComposer, findSendButton, waitFor };
+  root.DesiRedactPage = { site, ask, events, conversation, noteSending, noteNotSent, isVisible, queryFirstVisible, closestAny, findComposer, findSendButton, waitFor };
 })(globalThis);

@@ -208,8 +208,12 @@
       }
       const count = res.types.filter((t) => t !== "LITERAL").length;
       if (res.count === 0) {
+        P.noteSending();
         if (await submit(composer)) ui.info("No personal data found, sent as typed.");
-        else ui.warn("The site did not send the message. Press Send again.");
+        else {
+          P.noteNotSent();
+          ui.warn("The site did not send the message. Press Send again.");
+        }
         return;
       }
       if ((await ui.preview(res)) !== "send") {
@@ -225,10 +229,12 @@
         );
       }
       ownText = T.normalizeForCompare(res.text);
+      P.noteSending();
       if (await submit(composer)) {
         ownText = null;
         if (count) P.ask({ type: "sent", count });
       } else {
+        P.noteNotSent();
         ui.warn("The site did not send the message. The redacted text is in the box: press Send to send it as it is.");
       }
     } finally {

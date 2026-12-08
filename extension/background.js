@@ -3,59 +3,76 @@
 // The content script runs in the chat page's origin, where CORS blocks calls to localhost, so
 // every server call goes through here. Messages (chrome.runtime.sendMessage):
 //
-//   {type: "redact",  text}   -> {ok, text, tokens, types, count}   (session = sender's tab)
-//   {type: "restore", text}   -> {ok, text, changed}                  (session = sender's tab)
+//   {type: "redact",  text, conversation, adopt} -> {ok, text, tokens, types, count}
+//   {type: "restore", text, conversation, adopt} -> {ok, text, changed}
 //   {type: "sent",    count}  -> {ok}          adds to the tab's "values redacted" count
 //   {type: "health"}          -> {ok, model, apiKey} or {ok: false, ...}
-//   {type: "tabStatus", tabId}-> {ok, count, hasSession}              (popup)
+//   {type: "tabStatus", tabId}-> {ok, count}                          (popup)
+//
+// `conversation` is the chat's key from its address (sites.js conversationKey), or null for a
+// new chat that has no address yet; `adopt` asks an unknown conversation to take over the tab's
+// session (sessions.js explains the rules). Every /redact carries `taken`, the highest token
+// numbers this conversation has used, so numbers are never reused after the server forgets a
+// session.
 //
 // Failures come back as {ok: false, error, message}: error is "server_down" (nothing listening,
 // or timeout) or "server_error" (the server answered with an error).
 //
-// Privacy: message text is never logged or stored. chrome.storage.local holds only the
-// per-tab session id (random, no PII) and count. It is kept in storage.local, not
-// storage.session, because Chrome clears storage.session whenever the extension is reloaded,
-// which gave open tabs a new session whose vault could not restore their earlier replies.
-// Entries of tabs that no longer exist are dropped at browser start and on install/reload.
+// Privacy: message text is never logged or stored. chrome.storage.local holds the session state
+// (session ids, conversation keys, highest token number per label; see sessions.js), the on/off
+// switch and per-tab counts. It is storage.local, not storage.session, because Chrome clears
+// storage.session whenever the extension is reloaded.
+
+importScripts("sites.js", "sessions.js");
+const S = globalThis.DesiRedactSessions;
 
 const SERVER = "http://localhost:8000";
 const REDACT_TIMEOUT_MS = 15000; // the first call after server start loads spaCy
 const RESTORE_TIMEOUT_MS = 8000;
 const HEALTH_TIMEOUT_MS = 2000;
+const STATE_KEY = "sessions";
 
-const sidKey = (tabId) => `sid:${tabId}`;
 const countKey = (tabId) => `count:${tabId}`;
-
 const store = chrome.storage.local;
-const sidPromises = new Map(); // tabId -> Promise<sid>; one creation per tab even under concurrency
 
-function sessionFor(tabId) {
-  // Several lookups arrive at once when a page with old replies loads; without the shared
-  // promise each would see "no id yet" and create its own, splitting the tab across sessions.
-  if (!sidPromises.has(tabId)) {
-    const key = sidKey(tabId);
-    sidPromises.set(
-      tabId,
-      (async () => {
-        const stored = await store.get(key);
-        if (stored[key]) return stored[key];
-        const sid = `tab-${crypto.randomUUID()}`;
-        await store.set({ [key]: sid });
-        return sid;
-      })().catch((err) => {
-        sidPromises.delete(tabId);
-        throw err;
-      })
-    );
-  }
-  return sidPromises.get(tabId);
+// All reads and writes of the session state go through this queue, so concurrent messages (a
+// page with many old replies sends many lookups at once) never create two sessions for one
+// conversation or lose an update.
+let queue = Promise.resolve();
+let cached = null; // the state, once loaded; dropped with the worker
+
+function withSessions(fn) {
+  const run = queue.then(async () => {
+    if (!cached) cached = S.load((await store.get(STATE_KEY))[STATE_KEY]);
+    const result = fn(cached);
+    await store.set({ [STATE_KEY]: cached });
+    return result;
+  });
+  queue = run.catch(() => {});
+  return run;
 }
 
-/** Drop session ids and counts of tabs that no longer exist (tab ids restart with the browser). */
+/** {sid, taken} for a message from a tab (copies, safe to use outside the queue). */
+function sessionFor(tabId, msg) {
+  return withSessions((state) => {
+    const entry = S.resolve(state, {
+      tabId,
+      conversation: typeof msg.conversation === "string" ? msg.conversation : null,
+      adopt: msg.adopt === true,
+      now: Date.now(),
+      newId: () => `s-${crypto.randomUUID()}`,
+    });
+    return { sid: entry.sid, taken: { ...entry.taken } };
+  });
+}
+
+/** Drop state of tabs that no longer exist (tab ids restart with the browser). */
 async function pruneTabs() {
   const live = new Set((await chrome.tabs.query({})).map((t) => t.id));
+  await withSessions((state) => S.pruneTabs(state, live));
   const stale = Object.keys(await store.get(null)).filter((k) => {
-    const m = /^(?:sid|count):(\d+)$/.exec(k);
+    if (/^sid:\d+$/.test(k)) return true; // per-tab session ids of older versions
+    const m = /^count:(\d+)$/.exec(k);
     return m && !live.has(Number(m[1]));
   });
   if (stale.length) await store.remove(stale);
@@ -109,21 +126,25 @@ async function handle(msg, sender) {
   switch (msg && msg.type) {
     case "redact": {
       if (tabId === undefined) return { ok: false, error: "bad_request", message: "redact needs a tab" };
-      const sid = await sessionFor(tabId);
-      const res = await call("POST", "/redact", { session_id: sid, text: String(msg.text) }, REDACT_TIMEOUT_MS);
+      const { sid, taken } = await sessionFor(tabId, msg);
+      const body = { session_id: sid, text: String(msg.text) };
+      if (Object.keys(taken).length) body.taken = taken;
+      const res = await call("POST", "/redact", body, REDACT_TIMEOUT_MS);
       if (!res.ok) return res;
+      const tokens = res.data.tokens || [];
+      await withSessions((state) => S.recordFor(state, sid, tokens));
       const entities = res.data.entities || [];
       return {
         ok: true,
         text: res.data.text,
-        tokens: res.data.tokens || [],
+        tokens,
         types: entities.map((e) => e.entity_type),
         count: entities.length,
       };
     }
     case "restore": {
       if (tabId === undefined) return { ok: false, error: "bad_request", message: "restore needs a tab" };
-      const sid = await sessionFor(tabId);
+      const { sid } = await sessionFor(tabId, msg);
       const text = String(msg.text);
       const res = await call("POST", "/restore", { session_id: sid, text }, RESTORE_TIMEOUT_MS);
       if (!res.ok) return res;
@@ -144,8 +165,8 @@ async function handle(msg, sender) {
     }
     case "tabStatus": {
       if (tabId === undefined) return { ok: false, error: "bad_request", message: "tabStatus needs a tabId" };
-      const got = await store.get([countKey(tabId), sidKey(tabId)]);
-      return { ok: true, count: got[countKey(tabId)] || 0, hasSession: !!got[sidKey(tabId)] };
+      const key = countKey(tabId);
+      return { ok: true, count: (await store.get(key))[key] || 0 };
     }
     default:
       return { ok: false, error: "bad_request", message: "unknown message type" };
@@ -161,8 +182,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
-  sidPromises.delete(tabId);
-  store.remove([sidKey(tabId), countKey(tabId)]);
+  withSessions((state) => {
+    delete state.tabs[tabId]; // an unadopted new-chat session; conversations stay
+  });
+  store.remove(countKey(tabId));
 });
 
 chrome.runtime.onStartup.addListener(() => pruneTabs());
