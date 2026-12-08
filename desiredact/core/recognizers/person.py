@@ -11,6 +11,9 @@ Hinglish, tags function words as people: "Namaste bhai", "kya haal hai", "ki kal
                     "I am", "this is", "hi", "dear", "regards" + gazetteer name  -> 0.85
     * suffix rule:  gazetteer name + ji / garu / avare / sir / madam / bhai / here /
                     "this side" / speaking                                   -> 0.85
+    * context rule: a capitalised word outside the gazetteer, not a chat / role / place /
+                    brand word, after ask / remind / tell / call ("Remind Tanvika to"),
+                    before an honorific ("X ji") or a postposition ("kal X ko bol dena") -> 0.85
     * gazetteer:    first name + surname (capitalised)                          -> 0.85
                     first name + surname (lower-case)                           -> 0.7
                     capitalised unambiguous first name alone                    -> 0.6
@@ -136,6 +139,35 @@ _VERB_OBJECT = re.compile(
     re.IGNORECASE,
 )
 _SENTENCE_START = re.compile(r"(?:^|[.!?:;\n]|\s-)\s*[\"'(]?$")
+
+
+# Lone first names outside the gazetteer need one of these around a capitalised word:
+#   verb before:   "ask / remind / tell / call / ping X to ...", "let X know"
+#   honorific:     "X ji", "X bhai", "X sir", "X garu"
+#   postposition:  "kal X ko bol dena", "X se pucho" (sentence-initial: ko / ne + a verb)
+_ASK_VERB = re.compile(
+    r"(?<![\w])(?:ask|asked|remind|reminded|tell|told|call|called|ping|pinged|message|"
+    r"messaged|text|texted|inform|informed|cc|thank|thanked|let|introduce|meet|met|email|"
+    r"mail|whatsapp)[ \t]+$",
+    re.IGNORECASE,
+)
+_ASK_AFTER = re.compile(
+    r"^(?:[ \t]*[,.!?;:)]|[ \t]*$|[ \t]+(?:to|that|about|for|if|whether|back|know|and|on|at|"
+    r"tomorrow|today|now|once|later|asap|ko|se)\b)",
+    re.IGNORECASE,
+)
+_HONORIFIC_AFTER = re.compile(
+    r"^[ \t]+(?:ji|bhai|bhaiya|didi|sir|madam|garu|avare|avaru|saab|sahab|uncle|aunty|akka|"
+    r"anna)\b",
+    re.IGNORECASE,
+)
+_PP_AFTER = re.compile(r"^[ \t]+(?P<pp>ko|ne|se)\b(?P<rest>[^.!?\n]{0,40})", re.IGNORECASE)
+_COMM_VERB = re.compile(
+    r"^[ \t]+(?:\w+[ \t]+)?(?:bol|bolo|bolna|bola|boli|bata|batao|batana|bataya|bhej|bhejo|"
+    r"bhejna|bheja|de|do|dena|diya|di|call|phone|msg|message|puch|pucho|poocho|kaha|"
+    r"yaad|samjha|samjhao|mil|milo|milna)\b",
+    re.IGNORECASE,
+)
 
 
 @dataclass
@@ -328,6 +360,32 @@ class IndianNameRecognizer(LocalRecognizer):
             if span:
                 yield span[0], span[1], 0.85
 
+    def _context_spans(self, text, toks):
+        """A capitalised word that is not in the gazetteer, with clear name context."""
+        lex = self.lex
+        for i, t in enumerate(toks):
+            if not t.is_title_case or len(t.text) < 3 or lex.excluded(t) or lex.gaz(t):
+                continue
+            j = i  # an optional capitalised surname: "remind Tanvika Bhadra to ..."
+            if (
+                i + 1 < len(toks)
+                and re.fullmatch(r"[ \t]+", text[t.end : toks[i + 1].start])
+                and toks[i + 1].is_title_case
+                and not lex.excluded(toks[i + 1])
+            ):
+                j = i + 1
+            before = text[max(0, t.start - 30) : t.start]
+            after = text[toks[j].end :]
+            initial = bool(_SENTENCE_START.search(text[: t.start]))
+            if _ASK_VERB.search(before) and _ASK_AFTER.match(after):
+                yield i, j, 0.85
+            elif _HONORIFIC_AFTER.match(after):
+                yield i, j, 0.85
+            else:
+                m = _PP_AFTER.match(after)
+                if m and (not initial or (m.group("pp").lower() != "se" and _COMM_VERB.match(m.group("rest")))):
+                    yield i, j, 0.85
+
     def _gazetteer_spans(self, text, toks):
         lex = self.lex
         i, n = 0, len(toks)
@@ -394,7 +452,7 @@ class IndianNameRecognizer(LocalRecognizer):
             self.load()
         toks = _tokenize(text)
         spans = []
-        for builder in (self._title_spans, self._intro_spans, self._gazetteer_spans):
+        for builder in (self._title_spans, self._intro_spans, self._context_spans, self._gazetteer_spans):
             for i, j, score in builder(text, toks):
                 if self._blocked(text, toks, j):
                     continue

@@ -91,3 +91,12 @@ spelling
 # --- English imperatives that start chat sentences (spaCy reads "Remind Meera" as one name) ---
 remind reach ask tell call ping message text send pay transfer share check confirm draft
 write fill help contact forward attach upload download submit book cancel note save
+
+# --- roles and kin words, often capitalised before ko / se / ji ("Doctor ko", "Mom se") ------
+mom dad mommy daddy mumma hubby wifey doctor dr teacher madamji principal manager boss
+driver plumber electrician carpenter mechanic landlord owner agent delivery courier
+guard watchman security maid cook dhobi pandit pujari vakil lawyer advocate ca accountant
+cashier clerk officer inspector constable police staff hr admin office team
+# languages and school subjects ("Hindi me likho", "English se translate")
+hindi english kannada telugu malayalam marathi gujarati bengali bangla punjabi urdu odia
+oriya sanskrit konkani tulu hinglish maths math science physics chemistry biology history

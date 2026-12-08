@@ -339,3 +339,48 @@ def test_sentence_initial_verb_is_not_a_name(found, text):
 
 def test_sentence_initial_name_before_pronoun_kept(found):
     assert found("Neha me se kisi ko bata degi", ENTITY) == ["Neha"]
+
+
+# --- lone first names outside the gazetteer: need clear name context ----------------------
+# "Tanvika", "Hrithvi", "Yashodhan" are not in the gazetteer.
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("Remind Tanvika to pay me back", ["Tanvika"]),
+        ("please ask Hrithvi about the keys", ["Hrithvi"]),
+        ("Tell Yashodhan Bhadra that the cab is late", ["Yashodhan Bhadra"]),
+        ("Let Tanvika know by tonight", ["Tanvika"]),
+        ("kal Tanvika ko bol dena cab 8 baje aayegi", ["Tanvika"]),
+        ("Tanvika ko bol dena", ["Tanvika"]),  # sentence-initial: ko + a verb
+        ("aaj Hrithvi se baat hui", ["Hrithvi"]),
+        ("Yashodhan ji aa gaye", ["Yashodhan"]),
+        ("Hrithvi bhai, file bhej do", ["Hrithvi"]),
+    ],
+)
+def test_lone_first_name_with_context(rec, text, expected):
+    assert names(rec, text) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Tanvika",  # no context
+        "Hrithvi Labs is hiring",
+        "Doctor ko dikhaya tha",  # role word
+        "Office se nikal gaya",
+        "Mom se pucho",
+        "Monday ko aana",  # weekday
+        "Delhi se aaya hu",  # place
+        "Amazon se order kiya",  # brand
+        "Hindi me likho, English se translate karo",  # languages
+        "Call Customer Care to check",
+        "Pay Electricity bill today",
+        "Ask Google to translate",
+        "Excel se data nikalo",  # sentence-initial "se": not enough
+        "Tanvika ka phone",  # ka/ki/ke: things have them too
+        "ask tanvika to pay",  # lower case and unknown
+    ],
+)
+def test_lone_capitalised_word_without_name_context(rec, text):
+    assert names(rec, text) == []
