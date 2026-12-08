@@ -26,6 +26,9 @@ Every other pattern passes or fails the same way under both values. The 0.01 "ve
 stay below the threshold under both: the enhancer floors a boosted score at 0.4, and 0.41 < 0.5.
 In practice IN_PASSPORT is the one that matters: with 0.35 no Indian passport number is ever
 detected.
+(Since D6, passport numbers next to a passport cue are also found by our own cue-gated recognizer,
+which does not depend on the boost. The boost still decides Presidio's weak PAN and GSTIN
+patterns.)
 
 **Alternatives rejected.**
 - *Lower the threshold to 0.45.* This changes every recognizer at once, not only the ones with
@@ -107,3 +110,16 @@ serial. Separators can be space, dash or dot. Bharat series: `YY BH NNNN XX`, ye
 Upper case with a 4-digit serial scores 0.85 when written with separators and 0.7 when compact.
 Lower case or a 1–3-digit serial scores 0.3, so it needs a vehicle context word (gaadi, car,
 bike, plate, RC, challan ...).
+
+## D6. A cue-gated IN_PASSPORT recognizer next to Presidio's
+
+**Decision.** `recognizers/passport.py` adds letter + 7 digits, reported only when a passport cue
+is the nearest cue (same gate as D3). Presidio's `InPassportRecognizer` stays as it is.
+
+**Why.** On the synthetic set, the passport misses looked like a Hinglish problem ("passport
+J2788970 pe naam ... galat hai"). They were not. Presidio's pattern
+`[A-Z][1-9]\d\s?\d{4}[1-9]` rejects any number whose first or last digit is 0, and every missed
+example ended in 0. Indian passport numbers have no such rule. Making the pattern looser in
+Presidio's own recognizer would mean editing it. Its 0.1 base score plus the context boost lands
+exactly on 0.5 (D1), so a second pattern there would have no safety margin. A separate recognizer
+with a hard cue gate adds only the missing numbers and still refuses `Order J8369850`.

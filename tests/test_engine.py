@@ -69,9 +69,17 @@ def test_entity_subset():
 # --- context boost (docs/decisions.md D1) ----------------------------------------------------
 
 def test_context_boost_decides_weak_builtin_patterns():
-    text = "My passport number is J8369854"
-    assert [r.entity_type for r in analyze(text, context_boost=0.4)] == ["IN_PASSPORT"]
+    # PAN whose 4th letter is not a holder type: Presidio's medium pattern, base 0.1
+    text = "PAN: ABCDE1234F"
+    assert [r.entity_type for r in analyze(text, context_boost=0.4)] == ["IN_PAN"]
     assert analyze(text, context_boost=0.35) == []  # 0.1 + 0.35 = 0.45 < 0.5
+
+
+def test_passport_no_longer_depends_on_boost():
+    # D6: the cue-gated passport recognizer (0.6) passes with either boost
+    text = "My passport number is J8369854"
+    for boost in (0.35, 0.4):
+        assert [r.entity_type for r in analyze(text, context_boost=boost)] == ["IN_PASSPORT"]
 
 
 def test_context_boost_does_not_change_our_recognizers():

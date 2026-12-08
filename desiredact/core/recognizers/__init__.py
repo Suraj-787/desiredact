@@ -3,6 +3,7 @@
 from .bank_account import BankAccountRecognizer
 from .driving_licence import InDrivingLicenceRecognizer
 from .ifsc import IfscRecognizer
+from .passport import InPassportCueRecognizer
 from .person import IndianAwareSpacyRecognizer, IndianNameRecognizer
 from .phone import InPhoneRecognizer
 from .pin_code import PinCodeRecognizer
@@ -13,6 +14,7 @@ __all__ = [
     "BankAccountRecognizer",
     "IfscRecognizer",
     "InDrivingLicenceRecognizer",
+    "InPassportCueRecognizer",
     "InPhoneRecognizer",
     "InVehicleRegistrationRecognizer",
     "IndianAwareSpacyRecognizer",

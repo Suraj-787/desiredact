@@ -10,7 +10,8 @@ The registry holds:
   except IN_VEHICLE_REGISTRATION: Presidio's matches only compact plates and keeps unknown state
   codes, so ours (``recognizers/vehicle.py``) replaces it (docs/decisions.md, D5);
 * spaCy NER restricted to PERSON, with a Hinglish-aware clean-up (``IndianAwareSpacyRecognizer``);
-* our recognizers: UPI_ID, IFSC, IN_PHONE, BANK_ACCOUNT, IN_DL, PIN_CODE, Indian PERSON names.
+* our recognizers: UPI_ID, IFSC, IN_PHONE, BANK_ACCOUNT, IN_DL, PIN_CODE, Indian PERSON names,
+  IN_VEHICLE_REGISTRATION, and cue-gated IN_PASSPORT numbers that Presidio's pattern rejects.
 
 ``analyze`` only ever returns entities from ``REDACT_ENTITIES`` and resolves overlapping spans
 with ``ENTITY_PRIORITY`` (see ``resolve_overlaps``).
@@ -39,6 +40,7 @@ from .recognizers import (
     InDrivingLicenceRecognizer,
     IndianAwareSpacyRecognizer,
     IndianNameRecognizer,
+    InPassportCueRecognizer,
     InPhoneRecognizer,
     InVehicleRegistrationRecognizer,
     PinCodeRecognizer,
@@ -158,6 +160,7 @@ def build_registry(nlp_engine=None) -> RecognizerRegistry:
         InDrivingLicenceRecognizer(),
         PinCodeRecognizer(),
         InVehicleRegistrationRecognizer(),
+        InPassportCueRecognizer(),  # Presidio's stays; this adds the numbers it rejects (D6)
         IndianNameRecognizer(),
         IndianAwareSpacyRecognizer(),
     ):
