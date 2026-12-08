@@ -42,6 +42,14 @@ desiredact/
 2. **Browser mode (demo):** the Chrome extension catches the send action on chatgpt.com / claude.ai,
    calls `localhost:8000/redact`, swaps the text in the input box, then sends. A MutationObserver
    restores tokens in the displayed reply (display only). Show a small preview of what will be sent.
+   **Sessions:** one session per conversation, keyed by the chat's address (`chatgpt:<id>`,
+   `claude:<id>`). A new chat starts on the tab's session and keeps it once its address appears.
+   A token number is never reused within a conversation: the extension sends `taken` (highest
+   number per token type it has seen) with `/redact`, so after a server restart or idle expiry
+   new values continue above it and old tokens stay tokens instead of showing a wrong value.
+   The extension stores only session ids, conversation addresses and these numbers (at most 200
+   conversations, least recently used dropped), never values or message text. The server
+   validates `taken` (known types, 0–99999) and keeps values in memory only.
 
 ## Entities
 Presidio already ships IN_AADHAAR (with checksum), IN_PAN, IN_VEHICLE_REGISTRATION, IN_VOTER,

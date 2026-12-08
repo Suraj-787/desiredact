@@ -162,3 +162,29 @@ positive, so a nearer Aadhaar cue keeps the match. With no cue, nothing changes.
 bank reference numbers are exactly 12 digits, and order and invoice ids often are. Presidio
 redacted these as Aadhaar. The guard only removes matches, so Aadhaar recall can drop only when
 a transaction cue is nearer to the number than any Aadhaar cue.
+
+## D10. One session per conversation; token numbers are never reused
+
+**Decision.** The extension keys its session by the chat's address (`chatgpt:<id>`,
+`claude:<id>`, read with `conversationPath` in `extension/sites.js`) instead of by tab. A chat
+with no address yet (a new chat) uses the tab's session; once the site gives it an address
+within 60 s of a send, the conversation adopts that session. For each conversation the
+extension keeps the highest token number per type it has seen and sends it to `/redact` as
+`taken`; the server's vault numbers new values above it. The extension stores only session ids,
+chat addresses and these numbers (at most 200 conversations, least recently used dropped). The
+server checks `taken` (known types only, integers 0–99999, at most one entry per type) and still
+keeps values in memory only.
+
+**Why.** Restore is display only, so old replies keep their tokens in the site's history. With
+per-tab sessions, and with the vault cleared by a server restart or an hour idle, numbering
+started again at `[PAN_1]`. A new PAN could then take `[PAN_1]`, and every old reply in the
+same chat would show the new PAN in place of the old one: a wrong value shown as if it were
+right. Keying by conversation also means the same chat in two tabs agrees on its tokens, and
+two different chats never share a value. Persisting values was rejected: no raw value may be
+written to disk. The cost is that tokens from before a restart stay tokens on screen.
+
+**Test.** `tests/test_taken.py`: reservation never lowers counters; bad `taken` is a 422;
+after a fresh `VaultStore` with `taken={"PAN": 1}` a new PAN becomes `[PAN_2]` and `[PAN_1]` is
+reported unknown, not restored. `tests/js/sessions.test.js`: adoption, two tabs sharing one
+chat's session, separate chats never sharing one, the 200-chat cap, and that the stored state
+holds no values. The checklist (section L) repeats these on the real sites.

@@ -183,7 +183,8 @@ Pay ritvik@gmail.com or ritvik@okhdfcbank. Ship to Flat 4B, MG Road, Bengaluru 5
 - [ ] Start the server again. Enter now opens the dialog as usual.
 
 Note: the server keeps the token ↔ value table in memory only. After a restart it cannot restore
-replies from before the restart; they keep showing tokens.
+replies from before the restart; they keep showing tokens. New values in the same chat get new
+numbers (section L checks this), so an old token never shows a different value.
 
 ## K. Switched off
 
@@ -193,13 +194,26 @@ replies from before the restart; they keep showing tokens.
 - [ ] Earlier replies still show restored values.
 - [ ] Switch it back **on** and check that the next message opens the dialog again.
 
-## L. Reload and session
+## L. Reload and sessions
 
-- [ ] Reload the chat tab. Earlier replies show the real values again (same tab, same
-      session, server not restarted, less than an hour idle).
+Each conversation has its own session, keyed by its address (`/c/…` on ChatGPT, `/chat/…` on
+Claude). Use a chat that already holds the message from B.
+
+- [ ] Reload the chat tab. Earlier replies show the real values again (server not restarted,
+      less than an hour idle).
 - [ ] The badge count is kept after the reload.
-- [ ] Open a **new tab** with the same site and send the message from B. The count there starts
-      from 0, and the tokens start again at `[PAN_1]` (each tab has its own session).
+- [ ] **Same chat, second tab:** copy the chat's address into a new tab and send
+      `Again: PAN ABCPK1234F`. The dialog shows `[PAN_1]` (the same token as in the first tab)
+      and the reply shows the real PAN.
+- [ ] **New chat:** open a new chat (no address yet) and send `My PAN is XYZPK9876Q, check it`.
+      It becomes `[PAN_1]`: each chat numbers on its own. After the reply, the address changes
+      to the new chat's address; send `And XYZPK9876Q again`: still `[PAN_1]`.
+- [ ] Go back to the first chat: its replies still show `ABCPK1234F`, never `XYZPK9876Q`.
+- [ ] **Server restart:** stop and start the server, then in the first chat send
+      `Use PAN LMNPK5555Z instead`. The dialog shows `[PAN_2]`, not `[PAN_1]`, and the reply
+      shows `LMNPK5555Z`.
+- [ ] Reload that tab. Replies from before the restart show `[PAN_1]` as a token (the server no
+      longer has its value); they never show `LMNPK5555Z`.
 
 ## M. Extension reloaded under an open tab
 
@@ -208,7 +222,7 @@ replies from before the restart; they keep showing tokens.
       the page needs a reload. **Nothing is sent.**
 - [ ] Reload the tab and everything works again.
 - [ ] After that reload, earlier replies are still restored and the badge count is unchanged:
-      the tab keeps its session across an extension reload.
+      the chat keeps its session across an extension reload.
 
 ## Known gaps (not covered; do not rely on them)
 

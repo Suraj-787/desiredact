@@ -32,7 +32,7 @@ uvicorn desiredact.server.app:app --port 8000
 | Endpoint | Purpose |
 |---|---|
 | `GET /health` | status, configured model, whether an API key is set |
-| `POST /redact` | `{session_id, text, entities?}` → clean text + token list (used by the extension) |
+| `POST /redact` | `{session_id, text, entities?, taken?}` → clean text + token list (used by the extension) |
 | `POST /restore` | `{session_id, text, expected?}` → text with real values + restore report |
 | `POST /v1/chat/completions` | OpenAI-compatible gateway: redact → Groq → restore |
 
@@ -93,6 +93,14 @@ curl -s localhost:8000/redact -H 'Content-Type: application/json' -d '{
 # {"session_id":"demo","text":"My PAN is [PAN_1] and UPI is [UPI_1], draft a refund request",
 #  "entities":[{"entity_type":"IN_PAN","token":"[PAN_1]","start":10,"end":20,...}, ...],
 #  "tokens":["[PAN_1]","[UPI_1]"]}
+
+# Optional "taken": the highest number per token type the client has already used in this
+# conversation. New values are numbered above it, so a number is never reused after a server
+# restart. Known types only, 0-99999; anything else is a 422.
+curl -s localhost:8000/redact -H 'Content-Type: application/json' -d '{
+  "session_id": "fresh", "text": "Use PAN LMNPK5555Z instead", "taken": {"PAN": 1}
+}'
+# {"session_id":"fresh","text":"Use PAN [PAN_2] instead", ...}
 
 # Restore (what the extension calls on the reply)
 curl -s -i localhost:8000/restore -H 'Content-Type: application/json' -d '{
@@ -181,8 +189,13 @@ After changing a file in `extension/`, click the reload icon on the DesiRedact c
 - **Popup:** an on/off switch, whether the server is running, how many values were redacted
   in this tab (also on the icon's badge), which page parts the extension can find, and how many
   values are shown in replies.
-- **Sessions:** each tab has its own session id, so the same value keeps the same token for as
-  long as the tab is open.
+- **Sessions:** one session per conversation, keyed by the chat's address, so the same value
+  keeps the same token in that chat, in every tab that has it open. A new chat starts on the
+  tab's session and keeps it once the site gives the chat its address. Token numbers are never
+  reused within a conversation: after a server restart a new value becomes `[PAN_2]`, and old
+  replies keep showing `[PAN_1]` as a token rather than someone else's value. The extension
+  stores only session ids, chat addresses and the highest number per token type (at most 200
+  chats); values stay in the server's memory.
 - **Fails closed:** if the server is not running or answers with an error, or the redacted text
   cannot be put into the message box, nothing is sent and a red notice explains why.
 
@@ -191,8 +204,9 @@ How it is built:
 | File | Role |
 |---|---|
 | `manifest.json` | permissions: `storage`, plus `localhost:8000` only |
-| `background.js` | service worker; the **only** place that calls the server (`/redact`, `/restore`, `/health`). The page cannot call localhost itself because of CORS. Holds per-tab session ids and counts. |
-| `sites.js` | **all** site-specific CSS selectors |
+| `background.js` | service worker; the **only** place that calls the server (`/redact`, `/restore`, `/health`). The page cannot call localhost itself because of CORS. Holds the session per conversation (and per tab for a new chat) and the counts. |
+| `sites.js` | **all** site-specific CSS selectors, and how to read the chat id from the address |
+| `sessions.js` | session bookkeeping: conversation ↔ session id, highest token numbers, 200-chat cap (unit-tested) |
 | `tokens.js` | finds token-like text in replies (unit-tested in `tests/js/`) |
 | `send.js` | catches the send, shows the preview, writes into the editor, submits |
 | `restore.js` | MutationObserver that restores tokens on the page (not in your own messages or in editable text) |
