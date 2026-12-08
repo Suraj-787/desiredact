@@ -62,8 +62,14 @@ async function renderTab() {
     items.push(probe.sendButton
       ? li("found", "✓", "Send button found")
       : li("", "–", "Send button not visible (normal while the box is empty)"));
-    items.push(li(probe.replies ? "found" : "", probe.replies ? "✓" : "–",
-      probe.replies ? `${probe.replies} assistant ${probe.replies === 1 ? "reply" : "replies"} found` : "No assistant replies found yet"));
+    items.push(probe.userMessages
+      ? li("found", "✓", `${probe.userMessages} of your messages found (kept as sent)`)
+      : li("", "–", "None of your messages found yet"));
+    items.push(li(probe.shown ? "found" : "", probe.shown ? "✓" : "–",
+      probe.shown ? `${probe.shown} ${probe.shown === 1 ? "value" : "values"} shown in replies` : "No values shown in replies yet"));
+    if (probe.split) {
+      items.push(li("missing", "✗", `${probe.split} ${probe.split === 1 ? "token is" : "tokens are"} split across page elements and not restored`));
+    }
   }
   list.replaceChildren(...items);
 }

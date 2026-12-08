@@ -69,18 +69,5 @@
   // Events between the content scripts. "redacted": the server issued tokens for this tab.
   const events = new EventTarget();
 
-  // The popup asks what this page's selectors find (see extension/sites.js).
-  if (site) {
-    chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-      if (!msg || msg.type !== "probe") return;
-      sendResponse({
-        site: site.name,
-        composer: !!findComposer(),
-        sendButton: !!findSendButton(),
-        replies: document.querySelectorAll(site.assistantMessage.join(",")).length,
-      });
-    });
-  }
-
   root.DesiRedactPage = { site, ask, events, isVisible, queryFirstVisible, closestAny, findComposer, findSendButton, waitFor };
 })(globalThis);

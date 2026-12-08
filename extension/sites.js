@@ -11,7 +11,10 @@
 // Keys per site:
 //   composer          the message box (contenteditable or textarea). Only visible matches count.
 //   sendButton        the button that sends the message (not the stop or voice button).
-//   assistantMessage  one assistant reply; tokens inside it are restored for display.
+//   userMessage       one of *your own* messages. Tokens are restored for display everywhere on
+//                     the page except inside these (they show what the site received) and
+//                     inside anything editable. Replies are not located by selector at all:
+//                     reply markup changes too often (ChatGPT changed it twice in Dec 2026).
 
 (function (root) {
   "use strict";
@@ -30,14 +33,8 @@
         "button#composer-submit-button",
         'button[aria-label="Send prompt"]',
       ],
-      // Dec 2026: no data-message-author-role any more. Each turn is a div[data-turn-key]; user
-      // turns contain .bg-user-message. The email/letter "writing block" is a read-only
-      // ProseMirror view inside the turn (restore.js explains why that is safe).
-      assistantMessage: [
-        "div[data-turn-key]:not(:has(.bg-user-message))",
-        '[data-testid="chatgpt-writing-block"]',
-        '[data-message-author-role="assistant"]',
-      ],
+      // Dec 2026: the user's bubble is div.bg-user-message (data-message-author-role is gone).
+      userMessage: [".bg-user-message", '[data-message-author-role="user"]'],
     },
     claude: {
       name: "Claude",
@@ -53,7 +50,7 @@
         'button[aria-label="Send Message"]',
         'button[data-testid="send-button"]',
       ],
-      assistantMessage: [".font-claude-response", ".font-claude-message", "div[data-is-streaming]"],
+      userMessage: ['[data-testid="user-message"]'],
     },
   };
 
