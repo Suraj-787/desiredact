@@ -18,8 +18,9 @@ from presidio_analyzer import Pattern, PatternRecognizer, RecognizerResult
 from ._context import ContextCues
 
 ACCOUNT_REGEX = r"(?<![\w+\-.,/₹])\d{9,18}(?![\w\-]|[.,/]\d)"
-# printed in groups of four: 1234 5678 9012 (34)
-ACCOUNT_GROUPED_REGEX = r"(?<![\w+\-.,/₹])\d{4}(?:[ \-]\d{4}){2,3}(?:[ \-]\d{1,4})?(?![\w\-]|[.,/]\d)"
+# printed in groups of four, the last group shorter: 1234 5678 9012 (34), 1234 5678 901,
+# 1234 5678 9 (9-18 digits in all, checked in validate_result)
+ACCOUNT_GROUPED_REGEX = r"(?<![\w+\-.,/₹])\d{4}(?:[ \-]\d{4}){1,3}(?:[ \-]\d{1,4})?(?![\w\-]|[.,/]\d)"
 
 ACCOUNT_CUES = ContextCues(
     positive=[

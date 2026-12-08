@@ -25,6 +25,9 @@ def rec():
         ("acc no 123456789012345678", "123456789012345678"),  # 18 digits (max)
         ("acc.no 001234567890", "001234567890"),  # spaCy splits this; we don't
         ("Savings account 3456 7890 1234", "3456 7890 1234"),  # grouped
+        ("a/c no 3456 7890 123 mein paise nahi aaye", "3456 7890 123"),  # 4-4-3
+        ("the account number 3456 7890 12", "3456 7890 12"),  # 4-4-2
+        ("acc no 3456 7890 1, ifsc HDFC0001234", "3456 7890 1"),  # 4-4-1 (9 digits)
         ("beneficiary: 912010012345678, IFSC UTIB0000123", "912010012345678"),
         ("123456789012 is my SBI account", "123456789012"),  # cue after the number
         ("mera khata number 223344556677 hai", "223344556677"),  # Hinglish
@@ -66,6 +69,7 @@ def test_no_context_no_match(rec, text):
     "text",
     [
         "account 12345678",  # 8 digits
+        "account 1234 5678",  # 8 digits, grouped
         "account 1234567890123456789",  # 19 digits
         "account 0000000000",  # all one digit
         "account XXXXXX7890",  # masked
