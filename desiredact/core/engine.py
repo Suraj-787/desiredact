@@ -9,7 +9,8 @@ The registry holds:
   presidio_analyzer/conf/default_recognizers.yaml) and are enabled here explicitly, unchanged,
   except IN_VEHICLE_REGISTRATION: Presidio's matches only compact plates and keeps unknown state
   codes, so ours (``recognizers/vehicle.py``) replaces it (docs/decisions.md, D5), and
-  IN_GSTIN, which runs as a subclass that also checks the check character (D7);
+  IN_GSTIN, which runs as a subclass that also checks the check character (D7), and
+  IN_AADHAAR, a subclass that drops numbers whose nearest cue is UTR / ref / order ... (D9);
 * spaCy NER restricted to PERSON, with a Hinglish-aware clean-up (``IndianAwareSpacyRecognizer``);
 * our recognizers: UPI_ID, IFSC, IN_PHONE, BANK_ACCOUNT, IN_DL, PIN_CODE, Indian PERSON names,
   IN_VEHICLE_REGISTRATION, cue-gated IN_PASSPORT numbers that Presidio's pattern rejects, and
@@ -29,7 +30,6 @@ from presidio_analyzer import AnalyzerEngine, RecognizerRegistry, RecognizerResu
 from presidio_analyzer.context_aware_enhancers import LemmaContextAwareEnhancer
 from presidio_analyzer.nlp_engine import NlpEngineProvider
 from presidio_analyzer.predefined_recognizers import (
-    InAadhaarRecognizer,
     InPanRecognizer,
     InPassportRecognizer,
     InVoterRecognizer,
@@ -39,6 +39,7 @@ from .recognizers import (
     BankAccountRecognizer,
     GuardedCreditCardRecognizer,
     IfscRecognizer,
+    InAadhaarCueGuardRecognizer,
     InDrivingLicenceRecognizer,
     InGstinChecksumRecognizer,
     IndianAwareSpacyRecognizer,
@@ -71,7 +72,6 @@ CONTEXT_BOOST = 0.4
 LANGUAGE = "en"
 
 INDIAN_BUILTIN_RECOGNIZERS = (
-    InAadhaarRecognizer,
     InPanRecognizer,
     InVoterRecognizer,
     InPassportRecognizer,
@@ -168,6 +168,7 @@ def build_registry(nlp_engine=None) -> RecognizerRegistry:
         InVoterOldFormatRecognizer(),  # Presidio's stays; this adds the pre-national format
         InGstinChecksumRecognizer(),  # Presidio's GSTIN + the check character (D7)
         GuardedCreditCardRecognizer(),  # Presidio's Luhn check + card shape or cue (D8)
+        InAadhaarCueGuardRecognizer(),  # Presidio's Aadhaar minus UTR/ref/order numbers (D9)
         IndianNameRecognizer(),
         IndianAwareSpacyRecognizer(),
     ):

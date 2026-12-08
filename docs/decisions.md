@@ -149,3 +149,16 @@ single-character substitution (`tests/test_gstin.py`).
 account numbers are 13–19 digits, so Presidio redacted them as cards (synthetic set: `My order
 1086…` was a CREDIT_CARD false alarm). Real card numbers in chat are either printed in groups or
 named as a card. A Luhn-valid number next to an account cue now goes to BANK_ACCOUNT instead.
+
+## D9. IN_AADHAAR drops numbers next to a transaction cue
+
+**Decision.** Our engine runs `InAadhaarCueGuardRecognizer`, a subclass of Presidio's
+`InAadhaarRecognizer` with the same patterns, context words and Verhoeff check. A match is dropped
+when the nearest cue (the D3 rule) is a transaction or document cue: `UTR`, `ref`, `txn`,
+`transaction id`, `order`, `invoice`, `PNR`. Aadhaar cues (`aadhaar`, `aadhar`, `uid` ...) are
+positive, so a nearer Aadhaar cue keeps the match. With no cue, nothing changes.
+
+**Why.** One random 12-digit number in ten passes the Verhoeff check. UPI/IMPS UTR numbers and
+bank reference numbers are exactly 12 digits, and order and invoice ids often are. Presidio
+redacted these as Aadhaar. The guard only removes matches, so Aadhaar recall can drop only when
+a transaction cue is nearer to the number than any Aadhaar cue.
