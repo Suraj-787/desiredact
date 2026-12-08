@@ -198,6 +198,8 @@ replies from before the restart; they keep showing tokens.
 - [ ] Type the message from B and press Enter. A red notice says DesiRedact was reloaded and
       the page needs a reload. **Nothing is sent.**
 - [ ] Reload the tab and everything works again.
+- [ ] After that reload, earlier replies are still restored and the badge count is unchanged:
+      the tab keeps its session across an extension reload.
 
 ## Known gaps (not covered; do not rely on them)
 
