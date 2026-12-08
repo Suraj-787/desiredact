@@ -50,6 +50,23 @@ def label_for(entity_type: str) -> str:
     return TOKEN_LABELS.get(entity_type, entity_type.upper())
 
 
+# Highest token number a client may declare as already taken (see Vault.reserve). Tokens stay
+# within the 1-6 digit numbers restore() matches.
+MAX_TAKEN = 99_999
+
+
+def check_taken(taken: Dict[str, int]) -> Dict[str, int]:
+    """Validate a client's "already taken" map {label: highest number used}: known token labels
+    only (``PAN``, ``UPI``, ``BANK_ACCOUNT`` ...), integers 0..MAX_TAKEN. Returns it unchanged."""
+    known = set(TOKEN_LABELS.values())
+    for label, n in taken.items():
+        if label not in known:
+            raise ValueError(f"unknown token label {label!r}")
+        if isinstance(n, bool) or not isinstance(n, int) or not 0 <= n <= MAX_TAKEN:
+            raise ValueError(f"taken[{label!r}] must be an integer from 0 to {MAX_TAKEN}")
+    return taken
+
+
 def format_token(label: str, n: int) -> str:
     return f"[{label}_{n}]"
 
@@ -120,6 +137,19 @@ class Vault:
                 self._value_by_token[token] = value
                 self._entity_by_token[token] = entity_type
             return token
+
+    def reserve(self, taken: Dict[str, int]) -> None:
+        """Never issue a number at or below ``taken[label]`` for that label.
+
+        Clients that outlive this vault (a server restart, idle expiry) still show replies with
+        the old tokens. Without this, a new value would get [PAN_1] again and those old replies
+        would be restored with the wrong value. Numbers only ever go up; values are untouched.
+        """
+        check_taken(taken)
+        with self._lock:
+            for label, n in taken.items():
+                if n > self._counters.get(label, 0):
+                    self._counters[label] = n
 
     def value(self, token: str) -> Optional[str]:
         """Real value for a canonical token (``[PAN_1]``), or None."""

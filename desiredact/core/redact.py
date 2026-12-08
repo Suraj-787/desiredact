@@ -22,7 +22,7 @@ from __future__ import annotations
 import logging
 from dataclasses import asdict, dataclass
 import re
-from typing import Iterable, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 
 from presidio_analyzer import RecognizerResult
 
@@ -92,9 +92,15 @@ def redact(
     store: Optional[VaultStore] = None,
     entities: Optional[Iterable[str]] = None,
     score_threshold: Optional[float] = None,
+    taken: Optional[Dict[str, int]] = None,
 ) -> Tuple[str, List[RedactedEntity]]:
-    """Replace PII in ``text`` with session tokens; returns the clean text and what was replaced."""
+    """Replace PII in ``text`` with session tokens; returns the clean text and what was replaced.
+
+    ``taken`` ({token label: highest number already used}, e.g. ``{"PAN": 1}``) makes new tokens
+    start above numbers a client has already shown (``Vault.reserve``)."""
     vault = (store if store is not None else default_store).get(session_id)
+    if taken:
+        vault.reserve(taken)
     if not text:
         return text, []
     literals = [

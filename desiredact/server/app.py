@@ -1,7 +1,8 @@
 """DesiRedact local server.
 
 * ``GET  /health``    liveness, configured model, whether an API key is set.
-* ``POST /redact``    ``{session_id, text, entities?}`` -> clean text + entity records (extension).
+* ``POST /redact``    ``{session_id, text, entities?, taken?}`` -> clean text + entity records
+  (extension). ``taken`` = {token label: highest number already used}; new tokens go above it.
 * ``POST /restore``   ``{session_id, text, expected?}`` -> text with real values + restore report.
 * ``POST /v1/chat/completions``  OpenAI-compatible gateway: redact all messages, forward to the
   upstream LLM (Groq; key and model from ``.env``), restore the reply. The session id comes from
@@ -35,11 +36,11 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt, field_validator
 
 from ..core.redact import redact
 from ..core.restore import RestoreReport, restore_with_report
-from ..core.vault import VaultStore, default_store
+from ..core.vault import TOKEN_LABELS, VaultStore, check_taken, default_store
 from .config import Settings
 from .gateway import (
     InvalidChatRequest,
@@ -69,6 +70,17 @@ class RedactRequest(BaseModel):
     session_id: str = _SESSION_ID
     text: str
     entities: Optional[List[str]] = Field(None, description="Subset of entity types to redact")
+    taken: Optional[Dict[str, StrictInt]] = Field(
+        None,
+        max_length=len(TOKEN_LABELS),
+        description="Token numbers already used for this conversation, {label: highest}, e.g. "
+        '{"PAN": 1}; new tokens are numbered above them (survives server restarts client-side)',
+    )
+
+    @field_validator("taken")
+    @classmethod
+    def _valid_taken(cls, v: Optional[Dict[str, int]]) -> Optional[Dict[str, int]]:
+        return check_taken(v) if v is not None else v
 
 
 class RestoreRequest(BaseModel):
@@ -205,7 +217,7 @@ def create_app(
     @app.post("/redact")
     def redact_endpoint(req: RedactRequest):
         try:
-            clean, entities = redact(req.text, req.session_id, store, entities=req.entities)
+            clean, entities = redact(req.text, req.session_id, store, entities=req.entities, taken=req.taken)
         except ValueError as exc:  # entity outside the allow-list
             return error_response(400, str(exc), "invalid_entities")
         logger.info("redact: %s", dict(Counter(e.entity_type for e in entities)))
