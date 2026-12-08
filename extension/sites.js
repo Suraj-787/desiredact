@@ -30,7 +30,14 @@
         "button#composer-submit-button",
         'button[aria-label="Send prompt"]',
       ],
-      assistantMessage: ['[data-message-author-role="assistant"]'],
+      // Dec 2026: no data-message-author-role any more. Each turn is a div[data-turn-key]; user
+      // turns contain .bg-user-message. The email/letter "writing block" is a read-only
+      // ProseMirror view inside the turn (restore.js explains why that is safe).
+      assistantMessage: [
+        "div[data-turn-key]:not(:has(.bg-user-message))",
+        '[data-testid="chatgpt-writing-block"]',
+        '[data-message-author-role="assistant"]',
+      ],
     },
     claude: {
       name: "Claude",

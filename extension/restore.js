@@ -13,6 +13,13 @@
 // from that text, never from our own output: a restored value that itself looks like a token
 // (a literal "[PAN_1]" the user typed, sent as [LITERAL_1]) is never restored a second time.
 // Restoring keeps working when protection is switched off in the popup.
+//
+// Editors: text inside an editable element is never changed. Replies can be rendered by a
+// read-only editor (ChatGPT's writing block is a ProseMirror view with contenteditable="false");
+// ProseMirror ignores DOM changes while it is not editable, so restoring there stays display
+// only. When such an element becomes editable, the tokens are put back first, so an edit can
+// never pull a real value into the site's editor state; when it is read-only again, it is
+// restored again.
 
 (function () {
   "use strict";
@@ -26,6 +33,7 @@
   const values = new Map(); // candidate text -> restored text, or null if the server does not know it
   const pending = new Set(); // candidates being looked up
   const state = new WeakMap(); // text node -> {source: site's text, out: our text, complete}
+  const changed = new Set(); // text nodes whose text we changed (to undo when they turn editable)
   let retryAt = 0; // after a failed lookup, do not ask again before this time
   let rescanTimer = null;
 
@@ -64,7 +72,7 @@
 
   function skip(node) {
     const parent = node.parentElement;
-    return !parent || !!parent.closest("textarea, script, style, [contenteditable='true'], desiredact-ui");
+    return !parent || parent.isContentEditable || !!parent.closest("textarea, script, style, desiredact-ui");
   }
 
   function restoreNode(node) {
@@ -84,7 +92,10 @@
       }
     }
     const out = T.replaceCandidates(source, (c) => values.get(c) ?? undefined);
-    if (out !== text) node.nodeValue = out;
+    if (out !== text) {
+      node.nodeValue = out;
+      changed.add(node);
+    }
     state.set(node, { source, out, complete });
   }
 
@@ -98,9 +109,30 @@
     for (const reply of document.querySelectorAll(SEL)) scan(reply);
   }
 
+  /** Put the site's own text back in every node we changed inside `el`. */
+  function undoIn(el) {
+    for (const node of changed) {
+      if (!node.isConnected) {
+        changed.delete(node);
+        continue;
+      }
+      if (!el.contains(node)) continue;
+      const st = state.get(node);
+      if (st && node.nodeValue === st.out) node.nodeValue = st.source;
+      state.delete(node);
+      changed.delete(node);
+    }
+  }
+
   const observer = new MutationObserver((records) => {
     const roots = new Set();
     for (const r of records) {
+      if (r.type === "attributes") {
+        // contenteditable changed: undo before anyone can edit, redo once read-only again
+        if (r.target.isContentEditable) undoIn(r.target);
+        else if (P.closestAny(r.target, P.site.assistantMessage)) roots.add(r.target);
+        continue;
+      }
       if (r.type === "characterData") {
         if (P.closestAny(r.target, P.site.assistantMessage)) roots.add(r.target);
         continue;
@@ -117,7 +149,13 @@
     for (const root of roots) if (root.isConnected) scan(root);
   });
 
-  observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+  observer.observe(document.documentElement, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: ["contenteditable"],
+  });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", scanAll, { once: true });
   else scanAll();
 })();
