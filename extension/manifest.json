@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "DesiRedact",
+  "version": "0.1.0",
+  "description": "Removes Indian personal data from ChatGPT and Claude prompts on your machine and restores it in the replies.",
+  "minimum_chrome_version": "116",
+  "permissions": ["storage"],
+  "host_permissions": ["http://localhost:8000/*", "http://127.0.0.1:8000/*"],
+  "background": {
+    "service_worker": "background.js"
+  }
+}
