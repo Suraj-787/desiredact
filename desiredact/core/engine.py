@@ -6,7 +6,9 @@ The registry holds:
   CREDIT_CARD, IP_ADDRESS); the rest (US_*, UK_NHS, IBAN, URL, DATE_TIME, generic
   PHONE_NUMBER, ...) are not loaded at all;
 * Presidio's Indian recognizers, which ship **disabled** (``enabled: false`` in
-  presidio_analyzer/conf/default_recognizers.yaml) and are enabled here explicitly, unchanged;
+  presidio_analyzer/conf/default_recognizers.yaml) and are enabled here explicitly, unchanged,
+  except IN_VEHICLE_REGISTRATION: Presidio's matches only compact plates and keeps unknown state
+  codes, so ours (``recognizers/vehicle.py``) replaces it (docs/decisions.md, D5);
 * spaCy NER restricted to PERSON, with a Hinglish-aware clean-up (``IndianAwareSpacyRecognizer``);
 * our recognizers: UPI_ID, IFSC, IN_PHONE, BANK_ACCOUNT, IN_DL, PIN_CODE, Indian PERSON names.
 
@@ -28,7 +30,6 @@ from presidio_analyzer.predefined_recognizers import (
     InGstinRecognizer,
     InPanRecognizer,
     InPassportRecognizer,
-    InVehicleRegistrationRecognizer,
     InVoterRecognizer,
 )
 
@@ -39,6 +40,7 @@ from .recognizers import (
     IndianAwareSpacyRecognizer,
     IndianNameRecognizer,
     InPhoneRecognizer,
+    InVehicleRegistrationRecognizer,
     PinCodeRecognizer,
     UpiIdRecognizer,
 )
@@ -65,7 +67,6 @@ LANGUAGE = "en"
 INDIAN_BUILTIN_RECOGNIZERS = (
     InAadhaarRecognizer,
     InPanRecognizer,
-    InVehicleRegistrationRecognizer,
     InVoterRecognizer,
     InPassportRecognizer,
     InGstinRecognizer,
@@ -156,6 +157,7 @@ def build_registry(nlp_engine=None) -> RecognizerRegistry:
         BankAccountRecognizer(),
         InDrivingLicenceRecognizer(),
         PinCodeRecognizer(),
+        InVehicleRegistrationRecognizer(),
         IndianNameRecognizer(),
         IndianAwareSpacyRecognizer(),
     ):

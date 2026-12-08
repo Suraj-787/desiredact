@@ -88,3 +88,22 @@ first (union of the spans, highest score).
 **Why.** Score is not comparable across recognizers: spaCy gives every PERSON 0.85. The narrower
 shape is the better explanation of a span. A checksum-validated Aadhaar beats "any 9–18 digits",
 and a UPI handle `9876543210@ybl` is a UPI id even though it contains a phone number.
+
+## D5. Our own IN_VEHICLE_REGISTRATION recognizer replaces Presidio's
+
+**Decision.** `recognizers/vehicle.py` replaces Presidio's `InVehicleRegistrationRecognizer` in our
+engine. The B1 baseline in the evaluation still uses Presidio's, so the gain is measured.
+
+**Why.** This is the one exception to "use the built-ins unchanged", and the eval showed why it
+is needed. Presidio's patterns only match the compact form (`KA01AB1234`). In chat, plates are
+written the way they are painted, with spaces or dashes (`KA 01 AB 1234`). Those were never
+detected: 0.32 recall on the synthetic set, all misses spaced, dashed or BH-series. Its validator
+also returns "keep" for an unknown state code, so `QQ01AB1234` passed the threshold. Fixing that
+needs new patterns and a new validator, so a wrapper would not have been enough.
+
+**What ours accepts.** A valid state / UT code (the same list as IN_DL), RTO 1–2 digits, a
+1–3-letter series (Delhi plates may add a category letter: `DL 3C AB 1234`), and a non-zero
+serial. Separators can be space, dash or dot. Bharat series: `YY BH NNNN XX`, year 21 or later.
+Upper case with a 4-digit serial scores 0.85 when written with separators and 0.7 when compact.
+Lower case or a 1–3-digit serial scores 0.3, so it needs a vehicle context word (gaadi, car,
+bike, plate, RC, challan ...).

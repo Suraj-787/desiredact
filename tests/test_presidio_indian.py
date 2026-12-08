@@ -35,7 +35,7 @@ def test_vanilla_registry_has_no_indian_recognizers():
         assert cls.__name__ not in names
 
 
-def test_our_registry_enables_all_indian_recognizers_once():
+def test_our_registry_enables_indian_recognizers_once():
     registry = build_registry()
     names = [r.name for r in registry.recognizers]
     for cls in INDIAN_BUILTIN_RECOGNIZERS:
@@ -92,25 +92,13 @@ def test_pan_weak_pattern_needs_context(found):
 
 
 # --- IN_VEHICLE_REGISTRATION ----------------------------------------------------
+# Presidio's recognizer is replaced by ours (tests/test_vehicle.py, docs/decisions.md D5):
+# it only matched compact plates and kept unknown state codes ("QQ01AB1234" scored 0.5).
 
-@pytest.mark.parametrize("plate", ["KA01AB1234", "MH12DE1433", "DL3CAB1234"])
-def test_vehicle_detected(found, plate):
-    assert found(f"My car number is {plate}", "IN_VEHICLE_REGISTRATION") == [plate]
-
-
-def test_vehicle_valid_state_gets_full_score(analyzer):
-    (r,) = analyzer.analyze("Order KA01AB1234", language="en", entities=["IN_VEHICLE_REGISTRATION"])
-    assert r.score == pytest.approx(1.0)
-
-
-def test_vehicle_unknown_state_not_rejected(analyzer):
-    """Observed: for an unknown state code the validator returns None (not False), so the
-    base pattern score 0.5 is kept and the match passes our 0.5 threshold. Pinned here;
-    a candidate improvement for step 6 (e.g. wrap and drop non-validated plates)."""
-    (r,) = analyzer.analyze(
-        "My car number is QQ01AB1234", language="en", entities=["IN_VEHICLE_REGISTRATION"]
-    )
-    assert r.score == pytest.approx(0.5)
+def test_presidio_vehicle_recognizer_replaced():
+    names = [r.name for r in build_registry().recognizers]
+    assert "InVehicleRegistrationRecognizer" not in names
+    assert names.count("DesiVehicleRegistrationRecognizer") == 1
 
 
 # --- IN_VOTER -------------------------------------------------------------------

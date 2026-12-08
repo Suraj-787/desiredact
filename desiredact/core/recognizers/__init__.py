@@ -7,12 +7,14 @@ from .person import IndianAwareSpacyRecognizer, IndianNameRecognizer
 from .phone import InPhoneRecognizer
 from .pin_code import PinCodeRecognizer
 from .upi import UpiIdRecognizer
+from .vehicle import InVehicleRegistrationRecognizer
 
 __all__ = [
     "BankAccountRecognizer",
     "IfscRecognizer",
     "InDrivingLicenceRecognizer",
     "InPhoneRecognizer",
+    "InVehicleRegistrationRecognizer",
     "IndianAwareSpacyRecognizer",
     "IndianNameRecognizer",
     "PinCodeRecognizer",
