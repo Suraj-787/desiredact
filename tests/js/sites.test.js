@@ -20,3 +20,22 @@ test("siteFor matches hosts and subdomains only", () => {
   assert.equal(siteFor("notclaude.ai"), null);
   assert.equal(siteFor("example.com"), null);
 });
+
+test("every content-script host is in the manifest and vice versa", () => {
+  const manifest = require("../../extension/manifest.json");
+  const matches = new Set((manifest.content_scripts || []).flatMap((c) => c.matches));
+  for (const site of Object.values(SITES)) {
+    for (const host of site.hosts) assert.ok(matches.has(`https://${host}/*`), host);
+  }
+  for (const m of matches) {
+    const host = new URL(m.replace("/*", "/")).hostname;
+    assert.ok(siteFor(host), m);
+  }
+});
+
+test("content scripts load the shared helpers first", () => {
+  const manifest = require("../../extension/manifest.json");
+  for (const cs of manifest.content_scripts) {
+    assert.deepEqual(cs.js.slice(0, 3), ["sites.js", "tokens.js", "page.js"]);
+  }
+});
