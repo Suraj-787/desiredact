@@ -123,3 +123,16 @@ example ended in 0. Indian passport numbers have no such rule. Making the patter
 Presidio's own recognizer would mean editing it. Its 0.1 base score plus the context boost lands
 exactly on 0.5 (D1), so a second pattern there would have no safety margin. A separate recognizer
 with a hard cue gate adds only the missing numbers and still refuses `Order J8369850`.
+
+## D7. GSTIN check character
+
+**Decision.** Our engine runs `InGstinChecksumRecognizer`, a subclass of Presidio's GSTIN recognizer.
+Its patterns and structure checks are unchanged; it adds the GSTN mod-36 check character. If the
+check character is right, the result keeps Presidio's score (1.0). If it is wrong, the score drops
+to 0.4, so the GSTIN is only redacted when a GST cue is next to it.
+
+**Why.** Presidio accepts any character in position 15, so any 15-character code with the
+GSTIN structure passes. A wrong check character without a cue is most likely some other code. A
+wrong check character *next to* "GSTIN" is most likely a typo. Its middle ten characters are
+still a real PAN, so dropping it outright would leak that PAN. The check catches every
+single-character substitution (`tests/test_gstin.py`).

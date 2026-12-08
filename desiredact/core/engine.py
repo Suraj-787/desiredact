@@ -8,7 +8,8 @@ The registry holds:
 * Presidio's Indian recognizers, which ship **disabled** (``enabled: false`` in
   presidio_analyzer/conf/default_recognizers.yaml) and are enabled here explicitly, unchanged,
   except IN_VEHICLE_REGISTRATION: Presidio's matches only compact plates and keeps unknown state
-  codes, so ours (``recognizers/vehicle.py``) replaces it (docs/decisions.md, D5);
+  codes, so ours (``recognizers/vehicle.py``) replaces it (docs/decisions.md, D5), and
+  IN_GSTIN, which runs as a subclass that also checks the check character (D7);
 * spaCy NER restricted to PERSON, with a Hinglish-aware clean-up (``IndianAwareSpacyRecognizer``);
 * our recognizers: UPI_ID, IFSC, IN_PHONE, BANK_ACCOUNT, IN_DL, PIN_CODE, Indian PERSON names,
   IN_VEHICLE_REGISTRATION, cue-gated IN_PASSPORT numbers that Presidio's pattern rejects, and
@@ -29,7 +30,6 @@ from presidio_analyzer.context_aware_enhancers import LemmaContextAwareEnhancer
 from presidio_analyzer.nlp_engine import NlpEngineProvider
 from presidio_analyzer.predefined_recognizers import (
     InAadhaarRecognizer,
-    InGstinRecognizer,
     InPanRecognizer,
     InPassportRecognizer,
     InVoterRecognizer,
@@ -39,6 +39,7 @@ from .recognizers import (
     BankAccountRecognizer,
     IfscRecognizer,
     InDrivingLicenceRecognizer,
+    InGstinChecksumRecognizer,
     IndianAwareSpacyRecognizer,
     IndianNameRecognizer,
     InPassportCueRecognizer,
@@ -73,7 +74,6 @@ INDIAN_BUILTIN_RECOGNIZERS = (
     InPanRecognizer,
     InVoterRecognizer,
     InPassportRecognizer,
-    InGstinRecognizer,
 )
 INDIAN_BUILTIN_ENTITIES = (
     "IN_AADHAAR",
@@ -164,6 +164,7 @@ def build_registry(nlp_engine=None) -> RecognizerRegistry:
         InVehicleRegistrationRecognizer(),
         InPassportCueRecognizer(),  # Presidio's stays; this adds the numbers it rejects (D6)
         InVoterOldFormatRecognizer(),  # Presidio's stays; this adds the pre-national format
+        InGstinChecksumRecognizer(),  # Presidio's GSTIN + the check character (D7)
         IndianNameRecognizer(),
         IndianAwareSpacyRecognizer(),
     ):

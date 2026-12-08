@@ -2,6 +2,7 @@
 
 from .bank_account import BankAccountRecognizer
 from .driving_licence import InDrivingLicenceRecognizer
+from .gstin import InGstinChecksumRecognizer
 from .ifsc import IfscRecognizer
 from .passport import InPassportCueRecognizer
 from .person import IndianAwareSpacyRecognizer, IndianNameRecognizer
@@ -14,6 +15,7 @@ from .voter import InVoterOldFormatRecognizer
 __all__ = [
     "BankAccountRecognizer",
     "IfscRecognizer",
+    "InGstinChecksumRecognizer",
     "InDrivingLicenceRecognizer",
     "InPassportCueRecognizer",
     "InPhoneRecognizer",

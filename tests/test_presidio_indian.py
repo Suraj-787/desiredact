@@ -124,7 +124,7 @@ def test_passport_without_context_rejected(found):
 # --- IN_GSTIN -------------------------------------------------------------------
 
 def test_gstin_detected(found):
-    assert found("Our GSTIN is 29ABCPK1234F1Z5", "IN_GSTIN") == ["29ABCPK1234F1Z5"]
+    assert found("Our GSTIN is 29ABCPK1234F1Z1", "IN_GSTIN") == ["29ABCPK1234F1Z1"]
 
 
 @pytest.mark.parametrize(
@@ -139,7 +139,12 @@ def test_gstin_malformed_rejected(found, bad):
     assert found(f"GSTIN {bad}", "IN_GSTIN") == []
 
 
-def test_gstin_checksum_not_verified(found):
-    """Observed: Presidio validates GSTIN structure but NOT the 15th check character.
-    Pinned so we notice if upstream changes; a candidate improvement for step 6."""
-    assert found("GSTIN 29ABCPK1234F1Z9", "IN_GSTIN") == ["29ABCPK1234F1Z9"]
+def test_presidio_gstin_checksum_not_verified():
+    """Observed: Presidio's recognizer validates GSTIN structure but NOT the 15th check
+    character. Our engine runs it as InGstinChecksumRecognizer (tests/test_gstin.py, D7)."""
+    from presidio_analyzer.predefined_recognizers import InGstinRecognizer
+
+    (r,) = InGstinRecognizer().analyze("29ABCPK1234F1Z9", ["IN_GSTIN"])
+    assert r.score == pytest.approx(1.0)
+    names = [rec.name for rec in build_registry().recognizers]
+    assert "InGstinRecognizer" not in names and names.count("InGstinChecksumRecognizer") == 1
