@@ -116,12 +116,15 @@ Repeat my PAN ABCPK1234F and UPI ritvik@okhdfcbank back to me as a bulleted list
       the **tokens**, not the values. This is expected: restoring is display-only.
 - [ ] Your own message bubble still shows the tokens. This is also expected.
 - [ ] **ChatGPT email/letter card** ("Request for Refund" with *Recipients* and
-      *Connect email*): values are shown in it while it streams **and after it finishes**.
-      Its copy button and *Connect email* use the tokens.
-- [ ] Click into that card. The **tokens come back at once**, before you can type, so an edit
-      never puts a real value into ChatGPT's draft. They stay tokens while that card is the
-      newest (editable) one. When a newer reply makes it read-only, the values show again.
-      If you ever see a real value **while typing in the card**, stop and report it.
+      *Connect email*): values are shown in it while it streams. Its copy button and
+      *Connect email* use the tokens.
+- [ ] The **newest** card becomes editable when streaming ends, and ChatGPT redraws parts of
+      it. The redrawn parts show tokens (expected: the extension never writes into editable
+      text, or the value would enter ChatGPT's draft). Parts that were not redrawn keep the
+      values.
+- [ ] Click into that card. Any values still shown turn back into **tokens at once**, before
+      you can type. If you ever see a real value **while typing in the card**, stop and report it.
+- [ ] Send another message. The previous card is now read-only and shows the values everywhere.
 - [ ] Popup → *This tab*: **N values shown in replies** is more than 0, and there is no red
       *split across page elements* line.
 
