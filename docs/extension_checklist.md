@@ -46,6 +46,8 @@ Each message below is in a code block. Copy it exactly. The expected text is wha
 - [ ] ✓ **Message box found**.
 - [ ] Type one letter in the box, open the popup again: ✓ **Send button found**. Delete the letter.
 - [ ] Server line: green, **Running · \<model\>**.
+- [ ] After the first exchange (section B): ✓ **N of your messages found** and
+      ✓ **N values shown in replies**.
 
 If any of these fail, see *When something breaks* at the end before going on.
 
@@ -113,11 +115,15 @@ Repeat my PAN ABCPK1234F and UPI ritvik@okhdfcbank back to me as a bulleted list
 - [ ] Click the site's **copy** button on the reply and paste it into a text editor: it contains
       the **tokens**, not the values. This is expected: restoring is display-only.
 - [ ] Your own message bubble still shows the tokens. This is also expected.
-- [ ] **ChatGPT email/letter block** ("Request for Refund" card with *Recipients* and
-      *Connect email*): values are shown in it too. Its copy button copies tokens.
-- [ ] Click into that block to edit it. The **tokens come back** while it is editable, so an
-      edit never puts a real value into ChatGPT's draft. When you leave edit mode the values
-      show again. If values stay visible while the block is editable, stop and report it.
+- [ ] **ChatGPT email/letter card** ("Request for Refund" with *Recipients* and
+      *Connect email*): values are shown in it while it streams **and after it finishes**.
+      Its copy button and *Connect email* use the tokens.
+- [ ] Click into that card. The **tokens come back at once**, before you can type, so an edit
+      never puts a real value into ChatGPT's draft. They stay tokens while that card is the
+      newest (editable) one. When a newer reply makes it read-only, the values show again.
+      If you ever see a real value **while typing in the card**, stop and report it.
+- [ ] Popup → *This tab*: **N values shown in replies** is more than 0, and there is no red
+      *split across page elements* line.
 
 ## F. Nothing to redact (hard negatives)
 
@@ -228,8 +234,9 @@ All selectors are in `extension/sites.js`. To fix one:
 | Message sent **without a dialog** when clicking the send button | `sendButton` | **unsafe: raw text sent** |
 | After *Send redacted* a notice says *the site did not send the message* | `sendButton` (the extension cannot click it) | safe: redacted text is left in the box. Press Send yourself: it is not redacted twice. |
 | *Could not put the redacted text into the message box* | `composer` matches the wrong element, or the editor rejected the input | safe: nothing sent. Check the box before sending by hand. |
-| Replies keep showing `[PAN_1]` after streaming ends | `assistantMessage` | safe: display only |
-| Popup: *No assistant replies found yet* while replies are on screen | `assistantMessage` | safe: display only |
+| Replies keep showing `[PAN_1]` and the popup shows ✗ *tokens are split across page elements* | none: the site splits tokens over several elements; `restore.js` must match across them | safe: display only |
+| Replies keep showing `[PAN_1]`, popup says *No values shown in replies yet*, no split line | not a selector: check the service worker's Network tab for failing `/restore` calls | safe: display only |
+| **Your own** messages show real values instead of tokens | `userMessage` | safe: display only, but it hides what was sent |
 
 To see what the background worker is doing, go to `chrome://extensions` → DesiRedact →
 **service worker** (opens DevTools). The **Network** tab lists the `/redact` and `/restore`

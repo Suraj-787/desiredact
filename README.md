@@ -173,11 +173,14 @@ After changing a file in `extension/`, click the reload icon on the DesiRedact c
   will receive. **Send redacted** puts that text into the message box and sends it; **Cancel**
   (or Escape) sends nothing and leaves your text as it was. A message with nothing to redact
   is sent straight away, with a short note.
-- **Replies:** tokens such as `[PAN_1]` in the assistant's reply are replaced on screen with your
-  real values, also while the reply is still streaming. This is display only: the site, its
-  history and its copy button keep the tokens.
+- **Replies:** tokens such as `[PAN_1]` are replaced on screen with your real values, also while
+  the reply is still streaming. This is display only: the site, its history and its copy button
+  keep the tokens. Your own messages keep showing the tokens (what the site received). Text the
+  site lets you edit is never changed: in ChatGPT's email card the tokens come back as soon as
+  you click into it, so a real value can never end up in the site's draft.
 - **Popup:** an on/off switch, whether the server is running, how many values were redacted
-  in this tab (also on the icon's badge), and which page parts the extension can find.
+  in this tab (also on the icon's badge), which page parts the extension can find, and how many
+  values are shown in replies.
 - **Sessions:** each tab has its own session id, so the same value keeps the same token for as
   long as the tab is open.
 - **Fails closed:** if the server is not running or answers with an error, or the redacted text
@@ -192,7 +195,7 @@ How it is built:
 | `sites.js` | **all** site-specific CSS selectors |
 | `tokens.js` | finds token-like text in replies (unit-tested in `tests/js/`) |
 | `send.js` | catches the send, shows the preview, writes into the editor, submits |
-| `restore.js` | MutationObserver that restores tokens in replies |
+| `restore.js` | MutationObserver that restores tokens on the page (not in your own messages or in editable text) |
 | `popup.html/js/css` | the popup |
 
 ### Testing it
