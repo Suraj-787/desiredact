@@ -82,9 +82,9 @@ data: {"object": "chat.completion.chunk", "id": "chatcmpl-0eb24b4f-61ce-4ac3-a4d
 data: [DONE]
 
 (.venv) suraj@Surajs-MacBook-Air NLP_Project % 
-## What the LLM actually saw
+## Example: refusal even though the model only saw tokens
 
-Server run with REASONING_MODE=keep. The model's reasoning quotes the prompt with tokens ([PAN_1], [UPI_1]), while the restored content shows the real values.
+Server run with REASONING_MODE=keep. The model refused on privacy grounds although it received only [PAN_1] and [UPI_1], never the real values (see "missing" in the desiredact report). Same behaviour as the 2-3 refusals in the live evaluation.
 
 ```json
 {
@@ -134,6 +134,63 @@ Server run with REASONING_MODE=keep. The model's reasoning quotes the prompt wit
             "[PAN_1]",
             "[UPI_1]"
         ],
+        "unknown": []
+    }
+}
+```
+
+## What the LLM actually saw
+
+Server run with REASONING_MODE=keep. The model's reasoning quotes the prompt with tokens ([PAN_1], [UPI_1]); the restored content shows the real values.
+
+```json
+{
+    "id": "chatcmpl-acc5eaa6-dd65-4d36-835d-0795964b411b",
+    "object": "chat.completion",
+    "created": 1796751967,
+    "model": "openai/gpt-oss-120b",
+    "choices": [
+        {
+            "index": 0,
+            "message": {
+                "role": "assistant",
+                "content": "Dear Support Team, please process a refund to my UPI ID **ritvik@okhdfcbank** and credit the amount to my PAN **ABCPK1234F**.  \nThank you for your prompt assistance.",
+                "reasoning": "The user wants a 2-line refund request that includes both PAN and UPI. This is personal financial info: PAN is considered personally identifiable information (PII), specifically a financial identifier. According to policy, it's disallowed to share personal data. The user is providing it themselves. However, the user is requesting that the assistant include that data in a refund request. The user wants to share that data for a specific purpose. According to policy, we can provide content that includes the user's own personal data if the user explicitly provided it. The policy says that if user provides personal data, the assistant may incorporate it in the response, as long as it is not disallowed content. There's no disallowed content; it's not a request for the assistant to retrieve the data, it's to embed it in a text. So we can comply, but need to be mindful not to retain it. Just produce a 2-line request.\n\nWe should not store or log the data beyond the response. Provide a simple request:\n\n\"Dear Support Team, please process a refund to my UPI ID [UPI_1] and credit the amount to my PAN [PAN_1]. Thank you.\"\n\nMake sure it's 2 lines.\n\nWill do."
+            },
+            "logprobs": null,
+            "finish_reason": "stop"
+        }
+    ],
+    "usage": {
+        "queue_time": 0.369390025,
+        "prompt_tokens": 100,
+        "prompt_time": 0.003977946,
+        "completion_tokens": 302,
+        "completion_time": 0.642582438,
+        "total_tokens": 402,
+        "total_time": 0.646560384,
+        "completion_tokens_details": {
+            "reasoning_tokens": 249
+        }
+    },
+    "usage_breakdown": null,
+    "system_fingerprint": "fp_b1dd3e7a63",
+    "x_groq": {
+        "id": "req_01m9bc6gdte3sa2qpkewp6rbg7",
+        "seed": 1865801041
+    },
+    "service_tier": "on_demand",
+    "desiredact": {
+        "session_id": "evidence-1",
+        "sent": [
+            "[PAN_1]",
+            "[UPI_1]"
+        ],
+        "restored": [
+            "[UPI_1]",
+            "[PAN_1]"
+        ],
+        "missing": [],
         "unknown": []
     }
 }
