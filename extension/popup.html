@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>DesiRedact</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <h1>DesiRedact</h1>
+    <p class="tagline">Indian personal data stays on this computer.</p>
+  </header>
+
+  <section class="row toggle-row">
+    <label for="enabled">
+      <span class="label">Protect messages</span>
+      <span class="sub" id="enabled-sub">Messages are checked and redacted before sending.</span>
+    </label>
+    <input type="checkbox" id="enabled" role="switch" checked>
+  </section>
+
+  <section class="row">
+    <h2>Local server</h2>
+    <p id="server" class="status" aria-live="polite"><span class="dot"></span><span class="text">Checking…</span></p>
+    <p id="server-help" class="help" hidden>
+      Start it in the project folder:<br>
+      <code>uvicorn desiredact.server.app:app --port 8000</code><br>
+      Until it runs, messages are not sent.
+    </p>
+  </section>
+
+  <section class="row">
+    <h2>This tab</h2>
+    <p class="count"><span id="count">0</span> <span id="count-label">values redacted</span></p>
+    <ul id="page" class="checks" aria-live="polite"></ul>
+  </section>
+
+  <script src="popup.js"></script>
+</body>
+</html>
