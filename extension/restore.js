@@ -193,8 +193,8 @@
   // ---------------------------------------------------------------- popup diagnostics
 
   /** Tokens that only exist across several text nodes of one block (never restored). */
-  function countSplitTokens() {
-    let split = 0;
+  function splitTokens() {
+    const split = [];
     for (const block of document.body.querySelectorAll(BLOCKS)) {
       if ((USER && block.closest(USER)) || block.isContentEditable) continue;
       if (block.querySelector(BLOCKS)) continue; // innermost blocks only
@@ -209,7 +209,7 @@
         joined += src;
         for (const c of T.findCandidates(src)) inNodes.add(c.text);
       }
-      for (const c of T.findCandidates(joined)) if (!inNodes.has(c.text)) split++;
+      for (const c of T.findCandidates(joined)) if (!inNodes.has(c.text)) split.push(c.text);
     }
     return split;
   }
@@ -227,7 +227,7 @@
       sendButton: !!P.findSendButton(),
       userMessages: USER ? document.querySelectorAll(USER).length : 0,
       shown,
-      split: countSplitTokens(),
+      split: splitTokens(), // token names only, never values
     });
   });
 })();

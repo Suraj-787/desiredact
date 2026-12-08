@@ -67,8 +67,10 @@ async function renderTab() {
       : li("", "–", "None of your messages found yet"));
     items.push(li(probe.shown ? "found" : "", probe.shown ? "✓" : "–",
       probe.shown ? `${probe.shown} ${probe.shown === 1 ? "value" : "values"} shown in replies` : "No values shown in replies yet"));
-    if (probe.split) {
-      items.push(li("missing", "✗", `${probe.split} ${probe.split === 1 ? "token is" : "tokens are"} split across page elements and not restored`));
+    const split = probe.split || [];
+    if (split.length) {
+      const names = [...new Set(split)].slice(0, 4).join(", ");
+      items.push(li("missing", "✗", `${split.length} ${split.length === 1 ? "token is" : "tokens are"} split across page elements and not restored: ${names}`));
     }
   }
   list.replaceChildren(...items);
