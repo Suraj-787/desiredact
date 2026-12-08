@@ -170,6 +170,11 @@
       if (e.key !== "Enter" || e.shiftKey || e.altKey || e.isComposing || e.keyCode === 229) return;
       const composer = P.closestAny(e.target, site.composer);
       if (composer) maybeIntercept(e, composer);
+      // Composer selectors broken (none matches anywhere): Enter in a rich-text box is most likely
+      // a send. Fail closed instead of letting raw text out.
+      else if (e.target instanceof Element && e.target.isContentEditable && !P.findComposer()) {
+        maybeIntercept(e, null);
+      }
     },
     true
   );
