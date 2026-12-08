@@ -150,10 +150,64 @@ print(reply.choices[0].message.content)  # real PAN restored locally
 **Not handled yet:** `tool_calls` arguments and the message `name` field are passed through
 without redaction.
 
+## Browser extension (ChatGPT and Claude)
+
+The extension in `extension/` (Chrome, Manifest V3) protects chatgpt.com and claude.ai in
+the browser. It works with the local server; no API key is needed for this mode.
+
+### Load the unpacked extension
+
+1. Start the server: `uvicorn desiredact.server.app:app --port 8000`. Keep it running.
+2. In Chrome, open `chrome://extensions` and switch on **Developer mode** (top right).
+3. Click **Load unpacked** and choose the `extension/` folder of this repository.
+4. Pin DesiRedact (puzzle icon → pin), so you can see its badge and open its popup.
+5. Reload any ChatGPT or Claude tab that was already open.
+
+After changing a file in `extension/`, click the reload icon on the DesiRedact card in
+`chrome://extensions`, then reload the chat tab.
+
+### What it does
+
+- **On send** (Enter, or the site's send button) the extension stops the message, asks the
+  server to redact it, and shows a **Check before sending** dialog with the exact text the site
+  will receive. **Send redacted** puts that text into the message box and sends it; **Cancel**
+  (or Escape) sends nothing and leaves your text as it was. A message with nothing to redact
+  is sent straight away, with a short note.
+- **Replies:** tokens such as `[PAN_1]` in the assistant's reply are replaced on screen with your
+  real values, also while the reply is still streaming. This is display only: the site, its
+  history and its copy button keep the tokens.
+- **Popup:** an on/off switch, whether the server is running, how many values were redacted
+  in this tab (also on the icon's badge), and which page parts the extension can find.
+- **Sessions:** each tab has its own session id, so the same value keeps the same token for as
+  long as the tab is open.
+- **Fails closed:** if the server is not running or answers with an error, or the redacted text
+  cannot be put into the message box, nothing is sent and a red notice explains why.
+
+How it is built:
+
+| File | Role |
+|---|---|
+| `manifest.json` | permissions: `storage`, plus `localhost:8000` only |
+| `background.js` | service worker; the **only** place that calls the server (`/redact`, `/restore`, `/health`). The page cannot call localhost itself because of CORS. Holds per-tab session ids and counts. |
+| `sites.js` | **all** site-specific CSS selectors |
+| `tokens.js` | finds token-like text in replies (unit-tested in `tests/js/`) |
+| `send.js` | catches the send, shows the preview, writes into the editor, submits |
+| `restore.js` | MutationObserver that restores tokens in replies |
+| `popup.html/js/css` | the popup |
+
+### Testing it
+
+Chat UIs change often, and automated tests cannot log in to them. After loading the extension,
+and whenever a site changes, run the manual checklist in
+[docs/extension_checklist.md](docs/extension_checklist.md). It uses fake data only and lists
+the known gaps. Examples: editing an earlier message is not intercepted, and files and images
+are not checked.
+
 ## Tests
 
 ```bash
 pytest
 ```
 
-The server tests mock Groq, so they need no key and no network.
+The server tests mock Groq, so they need no key and no network. `pytest` also runs the
+extension's JavaScript unit tests (`tests/js/`, via `node --test`) when Node 18+ is installed.
