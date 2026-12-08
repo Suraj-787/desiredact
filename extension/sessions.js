@@ -88,6 +88,20 @@
     return entry;
   }
 
+  /**
+   * Raise entry.taken to at least `numbers` ({LABEL: n}, from the tokens shown on the page),
+   * keeping only labels in `known` (the server's token labels) and numbers 1..maxNumber.
+   * Returns entry.
+   */
+  function raise(entry, numbers, known, maxNumber = 99999) {
+    if (!numbers || typeof numbers !== "object" || !known) return entry;
+    for (const [label, n] of Object.entries(numbers)) {
+      if (!known.has(label) || !Number.isInteger(n) || n < 1 || n > maxNumber) continue;
+      if (n > (entry.taken[label] || 0)) entry.taken[label] = n;
+    }
+    return entry;
+  }
+
   /** record() on whichever entry holds session `sid` (it may have been adopted meanwhile). */
   function recordFor(state, sid, tokens) {
     for (const entry of [...Object.values(state.conversations), ...Object.values(state.tabs)]) {
@@ -104,7 +118,7 @@
     return drop;
   }
 
-  const api = { MAX_CONVERSATIONS, emptyState, load, prune, resolve, record, recordFor, pruneTabs };
+  const api = { MAX_CONVERSATIONS, emptyState, load, prune, resolve, record, raise, recordFor, pruneTabs };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.DesiRedactSessions = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

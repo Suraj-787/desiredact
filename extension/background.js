@@ -3,7 +3,7 @@
 // The content script runs in the chat page's origin, where CORS blocks calls to localhost, so
 // every server call goes through here. Messages (chrome.runtime.sendMessage):
 //
-//   {type: "redact",  text, conversation, adopt} -> {ok, text, tokens, types, count}
+//   {type: "redact",  text, conversation, adopt, seen} -> {ok, text, tokens, types, count}
 //   {type: "restore", text, conversation, adopt} -> {ok, text, changed}
 //   {type: "sent",    count}  -> {ok}          adds to the tab's "values redacted" count
 //   {type: "health"}          -> {ok, model, apiKey} or {ok: false, ...}
@@ -13,7 +13,10 @@
 // new chat that has no address yet; `adopt` asks an unknown conversation to take over the tab's
 // session (sessions.js explains the rules). Every /redact carries `taken`, the highest token
 // numbers this conversation has used, so numbers are never reused after the server forgets a
-// session.
+// session. `seen` ({LABEL: n}) is the highest token number per label shown in the open chat; it
+// raises `taken` too, so a chat with no stored numbers (opened before an update, or dropped by
+// the 200-chat cap) still never reuses one. Only labels the server lists in /health are kept,
+// because the server rejects unknown labels.
 //
 // Failures come back as {ok: false, error, message}: error is "server_down" (nothing listening,
 // or timeout) or "server_error" (the server answered with an error).
@@ -52,8 +55,9 @@ function withSessions(fn) {
   return run;
 }
 
-/** {sid, taken} for a message from a tab (copies, safe to use outside the queue). */
-function sessionFor(tabId, msg) {
+/** {sid, taken} for a message from a tab (copies, safe to use outside the queue). `known`: the
+ * server's token labels, to raise taken by msg.seen (redact only). */
+function sessionFor(tabId, msg, known) {
   return withSessions((state) => {
     const entry = S.resolve(state, {
       tabId,
@@ -62,6 +66,7 @@ function sessionFor(tabId, msg) {
       now: Date.now(),
       newId: () => `s-${crypto.randomUUID()}`,
     });
+    if (known) S.raise(entry, msg.seen, known);
     return { sid: entry.sid, taken: { ...entry.taken } };
   });
 }
@@ -110,6 +115,15 @@ async function call(method, path, body, timeoutMs) {
   return { ok: true, data };
 }
 
+// The server's token labels (from /health), kept while the worker lives.
+let labels = null;
+async function knownLabels() {
+  if (labels) return labels;
+  const res = await call("GET", "/health", null, HEALTH_TIMEOUT_MS);
+  if (res.ok && Array.isArray(res.data.token_labels)) labels = new Set(res.data.token_labels);
+  return labels; // null if unavailable: then only stored numbers are sent
+}
+
 async function updateBadge(tabId) {
   const key = countKey(tabId);
   const count = (await store.get(key))[key] || 0;
@@ -126,7 +140,8 @@ async function handle(msg, sender) {
   switch (msg && msg.type) {
     case "redact": {
       if (tabId === undefined) return { ok: false, error: "bad_request", message: "redact needs a tab" };
-      const { sid, taken } = await sessionFor(tabId, msg);
+      const known = msg.seen ? await knownLabels() : null;
+      const { sid, taken } = await sessionFor(tabId, msg, known);
       const body = { session_id: sid, text: String(msg.text) };
       if (Object.keys(taken).length) body.taken = taken;
       const res = await call("POST", "/redact", body, REDACT_TIMEOUT_MS);

@@ -197,10 +197,16 @@
     true
   );
 
+  /** Highest token number per label shown in the open chat (numbers only, no text leaves). */
+  function shownNumbers() {
+    const chat = (P.site && P.site.conversation && P.queryFirstVisible(P.site.conversation)) || document.body;
+    return T.highestNumbers(chat ? chat.textContent : "");
+  }
+
   async function run(composer, original) {
     busy = true;
     try {
-      const res = await P.ask({ type: "redact", text: original });
+      const res = await P.ask({ type: "redact", text: original, seen: shownNumbers() });
       if (!res.ok) return ui.serverProblem(res);
       P.events.dispatchEvent(new CustomEvent("redacted", { detail: { tokens: res.tokens } }));
       if (!composer.isConnected || readComposer(composer) !== original) {

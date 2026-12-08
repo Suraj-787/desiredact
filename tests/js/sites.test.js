@@ -6,7 +6,7 @@ const { SITES, siteFor } = require("../../extension/sites.js");
 
 test("every site has non-empty selector lists", () => {
   for (const [id, site] of Object.entries(SITES)) {
-    for (const key of ["composer", "sendButton", "userMessage"]) {
+    for (const key of ["composer", "sendButton", "conversation", "userMessage"]) {
       assert.ok(Array.isArray(site[key]) && site[key].length > 0, `${id}.${key}`);
       for (const sel of site[key]) assert.equal(typeof sel, "string", `${id}.${key}`);
     }

@@ -14,6 +14,10 @@
 //   conversationPath  regex sources matched against the page's path; group 1 is the chat's id.
 //                     A conversation keeps one server session (sessions.js). No match = a new
 //                     chat that has no address yet.
+//   conversation      the element holding the open chat (your messages and the replies). At
+//                     send time the token numbers shown in it are reserved, so a chat the
+//                     extension has no record of (opened before an update, or dropped by the
+//                     200-chat cap) never reuses a number. Falls back to the whole page.
 //   userMessage       one of *your own* messages. Tokens are restored for display everywhere on
 //                     the page except inside these (they show what the site received) and
 //                     inside anything editable. Replies are not located by selector at all:
@@ -38,6 +42,7 @@
       ],
       // chatgpt.com/c/<id>, and chats inside a project: /g/<project>/c/<id>
       conversationPath: ["^/(?:g/[^/]+/)?c/([A-Za-z0-9-]+)"],
+      conversation: ["main"],
       // Dec 2026: the user's bubble is div.bg-user-message (data-message-author-role is gone).
       userMessage: [".bg-user-message", '[data-message-author-role="user"]'],
     },
@@ -56,6 +61,7 @@
         'button[data-testid="send-button"]',
       ],
       conversationPath: ["^/chat/([A-Za-z0-9-]+)"], // claude.ai/chat/<uuid>
+      conversation: ["main"],
       userMessage: ['[data-testid="user-message"]'],
     },
   };

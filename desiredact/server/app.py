@@ -1,6 +1,6 @@
 """DesiRedact local server.
 
-* ``GET  /health``    liveness, configured model, whether an API key is set.
+* ``GET  /health``    liveness, configured model, whether an API key is set, token labels.
 * ``POST /redact``    ``{session_id, text, entities?, taken?}`` -> clean text + entity records
   (extension). ``taken`` = {token label: highest number already used}; new tokens go above it.
 * ``POST /restore``   ``{session_id, text, expected?}`` -> text with real values + restore report.
@@ -212,6 +212,7 @@ def create_app(
             "model": settings.groq_model,
             "api_key_configured": bool(settings.groq_api_key),
             "sessions": len(store),
+            "token_labels": sorted(set(TOKEN_LABELS.values())),
         }
 
     @app.post("/redact")

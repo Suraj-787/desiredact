@@ -70,3 +70,17 @@ test("splitOnTokens marks canonical tokens", () => {
   ]);
   assert.deepEqual(T.splitOnTokens(""), []);
 });
+
+test("highestNumbers: highest number per label, in the server's label form", () => {
+  const { highestNumbers } = require("../../extension/tokens.js");
+  assert.deepEqual(
+    highestNumbers("My PAN is [PAN_1], then [PAN_3] and [ pan_2 ]; UPI_1 and [BANK ACCOUNT_2], <PHONE-4>"),
+    { PAN: 3, UPI: 1, BANK_ACCOUNT: 2, PHONE: 4 }
+  );
+});
+
+test("highestNumbers: skips zero, huge numbers and non-tokens", () => {
+  const { highestNumbers } = require("../../extension/tokens.js");
+  assert.deepEqual(highestNumbers("[PAN_0] [PAN_123456] Order 4471, [Your Name], ₹1,299"), {});
+  assert.deepEqual(highestNumbers(""), {});
+});

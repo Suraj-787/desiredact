@@ -127,3 +127,12 @@ test("load tolerates missing or broken storage", () => {
   assert.deepEqual(S.load("junk"), S.emptyState());
   assert.deepEqual(S.load({ conversations: { a: { sid: "x", taken: {} } } }).tabs, {});
 });
+
+test("raise keeps known labels and sane numbers only, never lowers", () => {
+  const entry = { sid: "s", taken: { PAN: 5 } };
+  S.raise(entry, { PAN: 2, UPI: 3, COVID: 19, EMAIL: 0, PHONE: 100000, CARD: 1.5, IFSC: "4" }, new Set(["PAN", "UPI", "EMAIL", "PHONE", "CARD", "IFSC"]));
+  assert.deepEqual(entry.taken, { PAN: 5, UPI: 3 });
+  S.raise(entry, null, new Set(["PAN"]));
+  S.raise(entry, { PAN: 9 }, null); // labels unknown: nothing raised
+  assert.deepEqual(entry.taken, { PAN: 5, UPI: 3 });
+});

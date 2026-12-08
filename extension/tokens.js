@@ -73,7 +73,29 @@
     return parts;
   }
 
-  const api = { findCandidates, replaceCandidates, normalizeForCompare, splitOnTokens };
+  const MAX_NUMBER = 99999; // the server's MAX_TAKEN
+  const PARTS = /^(.*?)(?:\s*(?:_|\\_|-)\s*|\s+)(\d{1,6})$/;
+
+  /**
+   * Highest number per label among the token-shaped text in `text`: {PAN: 2, BANK_ACCOUNT: 1}.
+   * Labels are normalised to the server's form (upper case, "_" between words); which labels
+   * the server knows is checked later (background.js). Numbers above MAX_NUMBER are skipped.
+   */
+  function highestNumbers(text) {
+    const out = {};
+    for (const c of findCandidates(text)) {
+      const inner = c.text.replace(/^(?:\\?\[|<|\{\{?)/, "").replace(/(?:\\?\]|>|\}\}?)$/, "").trim();
+      const m = PARTS.exec(inner);
+      if (!m) continue;
+      const label = m[1].replace(/\\_/g, "_").replace(/[ \-_]+/g, "_").toUpperCase();
+      const n = Number(m[2]);
+      if (!label || n < 1 || n > MAX_NUMBER) continue;
+      if (n > (out[label] || 0)) out[label] = n;
+    }
+    return out;
+  }
+
+  const api = { findCandidates, replaceCandidates, normalizeForCompare, splitOnTokens, highestNumbers };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.DesiRedactTokens = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

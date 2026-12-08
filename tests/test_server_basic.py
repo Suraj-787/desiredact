@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from desiredact.server.app import create_app
 from desiredact.server.config import DEFAULT_MODEL, Settings
-from desiredact.core.vault import VaultStore
+from desiredact.core.vault import TOKEN_LABELS, VaultStore
 
 TEXT = "My PAN is ABCPK1234F and UPI is ritvik@okhdfcbank, draft a refund request"
 CLEAN = "My PAN is [PAN_1] and UPI is [UPI_1], draft a refund request"
@@ -24,7 +24,11 @@ def client(analyzer):
 def test_health(client):
     r = client.get("/health")
     assert r.status_code == 200
-    assert r.json() == {"status": "ok", "model": DEFAULT_MODEL, "api_key_configured": False, "sessions": 0}
+    body = r.json()
+    labels = body.pop("token_labels")
+    assert body == {"status": "ok", "model": DEFAULT_MODEL, "api_key_configured": False, "sessions": 0}
+    # the extension keeps only these labels in "taken" (the server rejects others)
+    assert labels == sorted(set(TOKEN_LABELS.values())) and "PAN" in labels and "BANK_ACCOUNT" in labels
 
 
 def test_redact(client):
