@@ -42,6 +42,11 @@ def stopwords() -> FrozenSet[str]:
     return load("stopwords")
 
 
+def chat_words() -> FrozenSet[str]:
+    """Hinglish function words, verbs, chat spellings and form vocabulary: never a name."""
+    return load("chat_words")
+
+
 def non_name_words() -> FrozenSet[str]:
     return load("non_name_words")
 

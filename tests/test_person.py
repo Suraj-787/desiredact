@@ -35,6 +35,8 @@ def names(rec, text):
         ("Kumari Spoorthi", ["Spoorthi"]),
         ("mr sharma", ["sharma"]),  # lower-case, gazetteer surname
         ("Shri K. Ramesh", ["K. Ramesh"]),  # initial
+        ("Shri tanishka mehta ke naam pe", ["tanishka mehta"]),  # lower case after a title
+        ("Smt. tanishka devi", ["tanishka devi"]),
         # intro rule
         ("my name is ritvik sharma, please help", ["ritvik sharma"]),
         ("My name is Tanishka Bhadra", ["Tanishka Bhadra"]),  # not in the gazetteer
@@ -109,6 +111,7 @@ def test_not_a_name(rec, text):
     "text",
     [
         "Mr. and Mrs. are titles",  # title with no name
+        "Mr. kal aayenge",  # title followed by a chat word
         "my name is not important",  # intro followed by a stop word
         "Name: -",
         "contact ritvik123 on discord",  # glued to digits
@@ -170,4 +173,115 @@ def test_spacy_span_trimmed(found):
     ],
 )
 def test_engine_positive(found, text, expected):
+    assert found(text, ENTITY) == expected
+
+
+# --- Hinglish chat words (spaCy clean-up) -------------------------------------------------
+# All sentences below are invented; none is copied from an evaluation set.
+
+from desiredact.core.recognizers import IndianAwareSpacyRecognizer, lexicons  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def cleaner():
+    return IndianAwareSpacyRecognizer()
+
+
+def cleaned(cleaner, text, start=0, end=None):
+    end = len(text) if end is None else end
+    return [text[s:e] for s, e in cleaner.clean_spans(text, start, end)]
+
+
+def test_chat_words_do_not_collide_with_gazetteer():
+    chat = lexicons.chat_words()
+    assert len(chat) > 500  # a broad list, not a handful of examples
+    assert not chat & lexicons.first_names()
+    assert not chat & lexicons.surnames()
+
+
+@pytest.mark.parametrize(
+    "span, expected",
+    [
+        ("form bhar diya tha fir bhi error aa rha h", []),  # all function / chat words
+        ("kya karu", []),
+        ("wala num", []),
+        ("Bhejna hai", []),  # capitalised at the start of a sentence: still a verb
+        ("naam galat chhapa", []),
+        ("kal Tanishka ko bol dena", ["Tanishka"]),  # anchored by "ko" after a capital
+        ("Rahul nhi aaya", ["Rahul"]),  # trimmed at the edge, gazetteer anchor
+        ("naam Ritvik", ["Ritvik"]),  # "naam" is not merged into the name
+        ("Remind Meera", ["Meera"]),  # imperative trimmed
+        ("Ritvik ko Priya", ["Ritvik", "Priya"]),  # split at an interior postposition
+        ("K. Ramesh", ["K. Ramesh"]),  # an initial is not a chat word ("k" is)
+    ],
+)
+def test_spacy_span_cut_at_chat_words(cleaner, span, expected):
+    assert cleaned(cleaner, span) == expected
+
+
+@pytest.mark.parametrize(
+    "text, span, expected",
+    [
+        ("purana dabba bhi le aana", "purana dabba", []),  # lower case, not in the gazetteer
+        ("rahul aayega", "rahul", []),  # lower-case gazetteer name, no name context
+        ("mera dost rahul aayega", "rahul", ["rahul"]),  # relation word before it
+        ("hi neha", "neha", ["neha"]),  # greeting
+        ("neha ji", "neha", ["neha"]),  # honorific
+        ("Smt. kavita", "kavita", ["kavita"]),  # title
+        ("my name is tanishka", "tanishka", []),  # lower case, unknown: left to the intro rule
+    ],
+)
+def test_lowercase_span_needs_gazetteer_and_context(cleaner, text, span, expected):
+    start = text.index(span)
+    assert cleaned(cleaner, text, start, start + len(span)) == expected
+
+
+@pytest.mark.parametrize(
+    "text, score",
+    [
+        ("Neha ko bol dena", 0.85),  # postposition after a capitalised name
+        ("Patel ne bola", 0.85),
+        ("Sharma ka phone", 0.85),
+        ("Kiran ko call karo", 0.85),  # ambiguous name, person-directed postposition
+        ("Bharat ka GDP", 0.3),  # ambiguous name + possessive: no boost
+        ("neha ko bol dena", 0.3),  # lower case: no boost
+    ],
+)
+def test_postposition_is_name_context(rec, text, score):
+    (result,) = spans(rec, text, ENTITY)
+    assert result[1] == pytest.approx(score)
+
+
+def test_strong_intro_does_not_take_a_chat_word(rec):
+    assert names(rec, "mera naam galat chhapa hai") == []
+    assert names(rec, "mera naam Ritvik hai") == ["Ritvik"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "mera naam galat chhapa hai card pe, kya karu",
+        "form bhar diya tha fir bhi error aa rha h",
+        "ye wala num try kr, dusra band hai",
+        "pin daal ke dekho address sahi aayega",
+        "bhai wo paise wapas kar dunga kal tak",
+        "kal subah tak bhej dena, jaldi chahiye",
+        "receipt pe amount galat likha hai, kya karu",
+        "challan kitna bana hai check karke batao",
+    ],
+)
+def test_hinglish_chat_has_no_person(found, text):
+    assert found(text, ENTITY) == []
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("kal Tanishka ko bol dena gaadi 8 baje aayegi", ["Tanishka"]),
+        ("Ritvik se pucho usko pata hoga", ["Ritvik"]),
+        ("Remind Meera to pay me back", ["Meera"]),
+        ("mera naam Tanishka Bhadra hai", ["Tanishka Bhadra"]),
+    ],
+)
+def test_names_survive_in_hinglish(found, text, expected):
     assert found(text, ENTITY) == expected

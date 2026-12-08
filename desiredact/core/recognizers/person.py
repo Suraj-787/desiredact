@@ -6,6 +6,7 @@ Hinglish, tags function words as people: "Namaste bhai", "kya haal hai", "ki kal
 
 ``IndianNameRecognizer`` -- gazetteer + rules on raw text
     * title rule:   Mr / Mrs / Ms / Dr / Shri / Sri / Smt / Kumari + name   -> 0.85
+                    (the first word after a title may be lower case and unknown)
     * intro rule:   "my name is", "name:", "mera naam", "myself", "call me" + any word;
                     "I am", "this is", "hi", "dear", "regards" + gazetteer name  -> 0.85
     * suffix rule:  gazetteer name + ji / garu / avare / sir / madam / bhai / here /
@@ -18,10 +19,15 @@ Hinglish, tags function words as people: "Namaste bhai", "kya haal hai", "ki kal
     A candidate followed by a festival / place / institution word ("Chaturthi", "Nagar",
     "Airport") is dropped, and place names are never names.
 
+    A capitalised name followed by a Hinglish postposition ("Neha ko", "Rao ne") also counts
+    as name context (-> 0.85); for ambiguous names only ko / ne / se do ("Bharat ka GDP").
+
 ``IndianAwareSpacyRecognizer`` -- spaCy PERSON with a Hinglish-aware clean-up
-    Leading/trailing Hinglish function words, greetings and honorifics are trimmed from each
-    spaCy span; spans left empty, made only of places or of acronyms ("OTP"), or followed by a
-    festival/institution word are dropped.
+    Each spaCy span is split at Hinglish function words, chat spellings, form vocabulary and
+    greetings (data/chat_words.txt + stopwords.txt). A span that was mostly such words keeps
+    only parts anchored by the gazetteer or a postposition; an all-lower-case part needs a
+    gazetteer name *and* name context; parts that are places, acronyms ("OTP") or followed by
+    a festival / institution word are dropped. See ``clean_spans``.
 """
 
 from __future__ import annotations
@@ -64,6 +70,17 @@ _POST_MARKER = re.compile(
     r"^[\s,]*(?:ji|garu|avare|avaru|sir|madam|ma'am|maam|bhai|bhaiya|didi|akka|saab|sahab|"
     r"here|this\s+side|speaking|bol\s+rah[aie])\b",
     re.IGNORECASE,
+)
+# Hinglish postpositions after a capitalised name: "Neha ko", "Sharma ne", "Ravi ka phone".
+# ka/ki/ke are also plain possessives of things ("Bharat ka GDP", "Ganga ki safai"), so for
+# names that are also common words only the person-directed ko/ne/se count.
+_POSTPOSITION = re.compile(r"^[ \t]+(?P<pp>ko|se|ne|ka|ki|ke)\b", re.IGNORECASE)
+_PERSON_POSTPOSITIONS = frozenset({"ko", "ne", "se"})
+# Words that, just before a name, say it is a person: "my friend kiran", "mera dost rahul".
+_RELATION_WORDS = frozenset(
+    """friend dost brother bro sister sis behen bhai bhaiya didi father papa mother maa mummy
+    wife husband pati patni son beta daughter beti uncle aunty aunt cousin colleague manager
+    boss teacher doctor tenant landlord nominee neighbour neighbor""".split()
 )
 # "file name is ...", "company name: ..." are not people.
 _NON_PERSON_OWNERS = frozenset(
@@ -114,7 +131,8 @@ class _Lex:
         self.first = lx.first_names()
         self.ambiguous = lx.ambiguous_names()
         self.surnames = lx.surnames()
-        self.stop = lx.stopwords() | TITLES
+        self.chat = lx.chat_words()
+        self.stop = lx.stopwords() | self.chat | TITLES
         self.places = lx.places()
         self.festivals = lx.festivals()
         self.institutions = lx.non_name_words()
@@ -128,6 +146,10 @@ class _Lex:
 
     def excluded(self, t: _Tok) -> bool:
         return t.embedded or t.lower in self.stop or t.lower in self.places or self.blocks(t)
+
+    def function_word(self, t: _Tok) -> bool:
+        """Never part of a name: a function / chat word or a chunk of an id. Initials are not."""
+        return not t.is_initial and (t.embedded or t.lower in self.stop)
 
     def name_like(self, t: _Tok) -> bool:
         """Can this token continue a name span?"""
@@ -202,6 +224,9 @@ class IndianNameRecognizer(LocalRecognizer):
                 return True
         return False
 
+    def _after_title(self, t: _Tok) -> bool:
+        return t.is_initial or (not self.lex.excluded(t) and len(t.text) > 1)
+
     def _title_spans(self, text, toks):
         for i, t in enumerate(toks):
             if t.lower not in TITLES or t.embedded:
@@ -210,7 +235,9 @@ class IndianNameRecognizer(LocalRecognizer):
                 continue
             if i + 1 >= len(toks) or not re.fullmatch(r"\.?\s*", text[t.end : toks[i + 1].start]):
                 continue
-            span = self._forward(text, toks, i + 1, self.lex.name_like)
+            # a title says a name follows, so its first word may be lower case and unknown
+            # ("Shri harinakshi dasgupta"); chat / function words are still refused
+            span = self._forward(text, toks, i + 1, self._after_title)
             if span:
                 yield span[0], span[1], 0.85
 
@@ -286,7 +313,10 @@ class IndianNameRecognizer(LocalRecognizer):
                 return
         start_i, end_i = offset + s, offset + e
         before = text[max(0, toks[start_i].start - 40) : toks[start_i].start]
-        if _WEAK_INTRO.search(before) or _POST_MARKER.match(text[toks[end_i].end :]):
+        after = text[toks[end_i].end :]
+        if _WEAK_INTRO.search(before) or _POST_MARKER.match(after):
+            score = 0.85
+        elif all(t.is_title_case for t in names) and _postposition_context(lex, names, after):
             score = 0.85
         yield start_i, end_i, score
 
@@ -323,6 +353,35 @@ class IndianNameRecognizer(LocalRecognizer):
         )
 
 
+def _postposition_context(lex: "_Lex", names: List[_Tok], after: str) -> bool:
+    """Is a capitalised name followed by a Hinglish postposition ("Neha ko", "Rao ka")?"""
+    m = _POSTPOSITION.match(after)
+    if not m:
+        return False
+    if len(names) == 1 and names[0].lower in lex.ambiguous:
+        return m.group("pp").lower() in _PERSON_POSTPOSITIONS
+    return True
+
+
+_INTRO_BEFORE = re.compile(_STRONG_INTRO.pattern + "$", re.IGNORECASE)
+
+
+def _name_context(lex: "_Lex", text: str, toks: List[_Tok], first: int, last: int) -> bool:
+    """Does the text around toks[first..last] say a person's name is there?
+
+    Intro before ("my name is", "hi", "mera naam"), a title or relation word just before
+    ("Smt.", "my friend", "mera dost"), or an honorific / "here" / "speaking" after.
+    """
+    start, end = toks[first].start, toks[last].end
+    before = text[max(0, start - 40) : start]
+    if _WEAK_INTRO.search(before) or _INTRO_BEFORE.search(before):
+        return True
+    if _POST_MARKER.match(text[end:]):
+        return True
+    prev = toks[max(0, first - 2) : first]
+    return any(t.lower in TITLES or t.lower in _RELATION_WORDS for t in prev)
+
+
 def _merge(spans):
     """Union overlapping spans, keeping the highest score and the rule that produced it."""
     out: List[list] = []
@@ -355,32 +414,81 @@ class IndianAwareSpacyRecognizer(SpacyRecognizer):
         results = super().analyze(text, entities, nlp_artifacts)
         kept = []
         for r in results:
-            cleaned = self.clean_span(text, r.start, r.end)
-            if cleaned:
-                r.start, r.end = cleaned
-                kept.append(r)
+            for s, e in self.clean_spans(text, r.start, r.end):
+                kept.append(
+                    RecognizerResult(
+                        r.entity_type, s, e, r.score,
+                        analysis_explanation=r.analysis_explanation,
+                        recognition_metadata=r.recognition_metadata,
+                    )
+                )
         return kept
 
     def clean_span(self, text: str, start: int, end: int) -> Optional[Tuple[int, int]]:
+        """The first span ``clean_spans`` keeps, or None."""
+        spans = self.clean_spans(text, start, end)
+        return spans[0] if spans else None
+
+    def clean_spans(self, text: str, start: int, end: int) -> List[Tuple[int, int]]:
+        """Cut a spaCy PERSON span down to the parts that can be names.
+
+        1. The span is split at function / chat words ("Rahul ko bol dena" -> "Rahul"), so
+           they are trimmed from the edges and never sit inside a name.
+        2. If more than half the span was function / chat words, spaCy was reading Hinglish
+           as a name: a leftover part is kept only if it is anchored (a gazetteer name, or a
+           capitalised word followed by a postposition: "Tanishka ko").
+        3. A part written all in lower case is kept only if it is a gazetteer name *and* the
+           text around it says a name is there ("my friend kiran"); chat is typed in lower
+           case and spaCy guesses names from it.
+        4. Parts that are places, acronyms ("OTP"), only initials, or followed by a festival /
+           institution word ("Ganesh Chaturthi", "Sharma Clinic") are dropped.
+        """
         lex = self.lex
         all_toks = _tokenize(text)
+        index = {id(t): k for k, t in enumerate(all_toks)}
         inside = [t for t in all_toks if t.start >= start and t.end <= end]
-        while inside and (inside[0].lower in lex.stop or inside[0].embedded):
-            inside.pop(0)
-        while inside and (inside[-1].lower in lex.stop or inside[-1].embedded):
-            inside.pop()
         if not inside:
-            return None
-        if any(lex.blocks(t) or t.embedded for t in inside[1:]) or lex.blocks(inside[0]):
-            return None
-        if all(t.lower in lex.places for t in inside):
-            return None
-        if all(t.is_acronym and not lex.gaz(t) for t in inside):  # "OTP", "KYC", "EMI"
-            return None
-        last = all_toks.index(inside[-1])
+            return []
+        runs: List[List[_Tok]] = [[]]
+        for t in inside:
+            if lex.function_word(t):
+                if runs[-1]:
+                    runs.append([])
+            else:
+                runs[-1].append(t)
+        runs = [r for r in runs if r]
+        mostly_function = 2 * sum(lex.function_word(t) for t in inside) > len(inside)
+        out = []
+        for run in runs:
+            first, last = index[id(run[0])], index[id(run[-1])]
+            if not self._keep_run(text, all_toks, run, first, last, mostly_function):
+                continue
+            out.append((run[0].start, run[-1].end))
+        return out
+
+    def _keep_run(self, text, all_toks, run, first, last, mostly_function) -> bool:
+        lex = self.lex
+        names = [t for t in run if not t.is_initial]
+        if not names:
+            return False
+        if any(lex.blocks(t) for t in run):
+            return False
+        if all(t.lower in lex.places for t in names):
+            return False
+        if all(t.is_acronym and not lex.gaz(t) for t in names):  # "OTP", "KYC", "EMI"
+            return False
         for nxt in all_toks[last + 1 : last + 3]:
             if lex.blocks(nxt):
-                return None
+                return False
             if not nxt.is_title_case:
                 break
-        return inside[0].start, inside[-1].end
+        after = text[all_toks[last].end :]
+        if mostly_function:
+            anchored = any(lex.gaz(t) and t.lower not in lex.ambiguous for t in names) or (
+                all(t.is_title_case for t in names) and _postposition_context(lex, names, after)
+            )
+            if not anchored:
+                return False
+        if not any(c.isupper() for t in run for c in t.text):
+            return all(lex.gaz(t) for t in names) and _name_context(lex, text, all_toks, first, last)
+        return True

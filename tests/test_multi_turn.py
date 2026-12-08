@@ -30,13 +30,8 @@ def _tokens(entities):
     "contact",
     [
         "You can call me on [PHONE_1].",
-        pytest.param(
-            "Reach me on [PHONE_1].",
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="step 6: spaCy tags sentence-initial 'Reach' as PERSON and mints [PERSON_2]",
-            ),
-        ),
+        "Reach me on [PHONE_1].",  # spaCy tags sentence-initial 'Reach' as PERSON
+        "Ping me on [PHONE_1].",
     ],
 )
 def test_restored_reply_redacts_to_same_tokens(store, contact):

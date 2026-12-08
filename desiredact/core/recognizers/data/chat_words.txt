@@ -1,0 +1,93 @@
+# Words typed in Indian chat that are never (part of) a person's name, in any letter case.
+# spaCy's English NER reads romanised Hindi as proper nouns and tags runs like
+# "form bhar diya tha" or "kya karu" as PERSON. These words are trimmed from the edges of a
+# PERSON span, split it in the middle, and a span made mostly of them is dropped.
+# Merged with stopwords.txt, so they also end gazetteer/intro name spans.
+# A word that is also in first_names / surnames must not be listed here (a test checks this).
+
+# --- Hindi/Hinglish pronouns, determiners, question words ------------------------------------
+mujhe mujhko muje mjhe humein hume hamein hamari hamare hum ham tu tum tumhe tumko tumhari
+tumhare tujhko aapko aapke apna apni apne apko apka apki apke wo woh vo voh unka unki unke
+uska uski uske usko use usse unko unhe unhone usne maine humne tumne aapne yeh ye yah yahi
+wahi iska iski iske isko ise isse inka inki inke inko inhe kaun kisko kiska kiski kiske kise
+kis kyaa kyon kaha kidhar jahan jaha jab jo jis jisme jismein jisko jiska jiski jiske jinka
+jinko sabko sabhi kuchh kitna kitni kitne itna itni itne utna utni jitna aisa aisi aise
+waisa waise vaisa vaise dusra dusri dusre doosra doosri pehla pehli pehle pahla pahle
+apun mereko tereko usko isko
+
+# --- postpositions, conjunctions, particles, adverbs -----------------------------------------
+tak liye lie lye wale waala waali waale vala vali vale wla wli wle magar kyunki kyuki kyonki
+kyoki isliye islie islye tho hi naa nai nhi ni nahi mat han hn jee agr warna varna firse
+phirse bss shayad sayad abhee parso baadme badme baad saath sath andar bahar upar neeche
+niche paas door saamne samne bina bagair taraf jaldi jldi dheere dhire zyada jyada jada
+thoda thodi thode bahut bohot bahot bht bhot sabse pura puri poora poori ekdum ekdam
+sach sachme sachchi wapas vapas waapas dobara dubara turant fauran bilkul jarur zarur
+zaroor accha acha achha achchha theek thik thk tk sahi galat galti bas
+
+# --- auxiliaries -----------------------------------------------------------------------------
+he hu hun hona hota hoti hote hoga hogi honge hua hui hue huwa hogya hogaya thay thhi
+rha rhi rhe rh raha rahi rahe rahega rahegi gya gyi gye gai chuka chuki chuke chuka
+sakta sakti sakte skta skti skte sakenge paunga payega
+
+# --- verbs: common stems and inflections -----------------------------------------------------
+karo karna karni karne karke karta karti karte karunga karungi karenge karega karegi karu
+karoon karun kiya kiye kia kr kro krna krni krne krke krta krti krte krdo krdi krdiya
+kardo kardiya kardena kardunga karwana karwa karwaya karwaya karvana karwado karao karaya
+dena deni dene diye dia dunga dungi denge dega degi dedo dedena dijiye dijie dijie
+lena leni lene liya li lia lunga lungi lenge lega legi ledo lelo lijiye lijie
+jao jaana jaani jani jaane jane jayega jayegi jaega jaegi jaunga jaungi jaate jate
+chala chali chale chalo chalna chalega aao aana aani aane aaya aayi aaye aya ayi aye
+aayega aayegi aaega aaegi aaenge aayenge aata aati aate ata ati ate
+bhej bhejo bhejna bhejni bhejne bheja bheji bheje bhejdo bhejunga bhejenge bhejiye bhejdena
+bolo bolna bola boli bole bolta bolti bolte bolunga bolenge boliye
+batao bata batana batayi bataya bataiye batado batadena bataunga
+dekh dekho dekhna dekha dekhi dekhe dekhiye dikh dikha dikhao dikhana dikhta dikhti dikhte
+sun suno sunna suna suni socha soch sochna samjha samjho samajh samjhe pucho poocho puchna
+pucha puchha poochha puchiye milo milna mila mili mile milega milegi milenge milta milti
+milte rakh rakho rakhna rakha rakhi rakhe likh likho likhna likha likhi likhe likhni likhne
+likhwana likhwa likhdo bana banao banana banaya banayi bani bane banwana banwa banwaya
+daal daalo dalo daalna dala dali dale daala daaldo bhar bharo bharna bhara bhari bhare
+khol kholo kholna khola kholi band chhapa chhapi chhape chhap chapa chhapna
+chahiye chahie chaiye chahiyo chahta chahti chahte chahenge laga lagi lage lagta lagti
+lagte lagega lagegi lagao lagana lagaya ruk ruko rukna ruka baith baitho padh padho padhna
+padha padhe kho khoya khoyi khoi khoye khogaya khogya bhool bhul bhoola bhula bhuli bhulna
+bhulgaya uthao utha uthana uthaya bulao bulaya bulana nikal nikalo nikala nikli nikalna
+mangwa mangwana mangwaya mangao mangna maanga manga lautao lautana lauta bachao
+jama jamaa bharwana bhejwana bhejwa krwana krwa krwado hata hatao hatana hataya
+pahuncha pahunchi pahunch pahuchega pahunchega mila mili sambhal sambhalo
+kardi kardo karlo krlo karlena dedi dedo ledi lelo bolde boldo bolke bataake bata ke
+puchke dekhke likhke bhejke leke deke jaake aake karvaya
+
+# --- common nouns and adjectives in Hinglish chat ---------------------------------------------
+naam nam kaam baat baatein cheez chiz cheeze paisa paise paison rupaye rupay rupaiya
+din raat subah shaam sham dopahar hafta hafte mahina mahine saal ghanta ghante ghanton
+ghar gaadi gadi gaddi gaari kamra dukaan dukan daftar naukri log logon bachcha bachche
+ladka ladki ladke aadmi aurat dost doston jagah jaga raasta rasta sadak
+mummy mumma papa pappa mammi chacha chachi mama mami mausi nana nani dada dadi beta beti
+sasta sasti mehnga mehenga mehngi naya nayi naye purana purani purane khali dikkat
+pareshani pareshan mushkil madad help zaroorat jarurat galti kami chai khana pani paani
+dawai dawa ilaaj kiraya kiraaya bijli shaadi shadi parivaar ghoomna
+baje bje bajkar bajey minute mins min sec
+
+# --- SMS spellings and chat abbreviations ------------------------------------------------------
+h k kk okk oky okie hm hmm hmmm hmmmm n nd r u ur urs yup yep nope ya yaa yah
+plss plzz plzzz thnx thanx thnks tnx tysm np msg msgs txt bt coz cuz bcz bcoz bcos becoz
+wid wit wd abt b4 gm gn gd gud nyc tc ttyl brb btw fyi asap idk imo omg lmao rofl dm
+ppl smth sth dnt dont didnt wont cant isnt wasnt pic pics vid vids ky mtlb matlab bs
+sry srry ryt rite gr8 frnd frnds bro sis bhaiyya bhaiyaa bhaisaab
+
+# --- document / payment / form vocabulary (column headers, nouns that start sentences) -------
+upi pan aadhaar aadhar adhar adhaar kyc otp pin pincode ifsc gst gstin epic dl licence
+license passport voter id ids email emails mail gmail phone mobile mob ph tel whatsapp wa
+number num nmbr acc account accounts branch card debit credit atm neft rtgs imps txn
+transaction ref reference order invoice bill receipt challan payment refund amount balance
+address addr city district taluk village flat floor form application status error issue
+complaint ticket portal app website login password pwd username user details detail info
+document documents doc docs copy photo photocopy scan screenshot sms link verify
+verification update correction spelling signature dob gender age rs inr rupees nominee
+customer care helpline support recharge emi loan policy premium salary rent deposit
+spelling
+
+# --- English imperatives that start chat sentences (spaCy reads "Remind Meera" as one name) ---
+remind reach ask tell call ping message text send pay transfer share check confirm draft
+write fill help contact forward attach upload download submit book cancel note save
