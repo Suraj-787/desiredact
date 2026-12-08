@@ -253,6 +253,21 @@ def test_postposition_is_name_context(rec, text, score):
     assert result[1] == pytest.approx(score)
 
 
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("Sir mera naam R. Sreeja hai, passport pe naam galat hai", ["R. Sreeja"]),  # initial first
+        ("mera naam Sachi S. hai", ["Sachi S."]),  # trailing dotted initial kept
+        ("Myself K. Tanvika from Hubli", ["K. Tanvika"]),
+        ("mera naam zaitra sridhar hai", ["zaitra sridhar"]),  # lower case, outside gazetteer
+        ("my name is zaitra and i need help", ["zaitra"]),  # chat / function words end it
+        ("My name is Zaitra booking ke liye", ["Zaitra"]),  # no lower-case tail after a capital
+    ],
+)
+def test_intro_with_initials_and_unknown_surnames(rec, text, expected):
+    assert names(rec, text) == expected
+
+
 def test_strong_intro_does_not_take_a_chat_word(rec):
     assert names(rec, "mera naam galat chhapa hai") == []
     assert names(rec, "mera naam Ritvik hai") == ["Ritvik"]

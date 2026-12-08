@@ -302,16 +302,28 @@ class IndianNameRecognizer(LocalRecognizer):
 
     # -- span builders ------------------------------------------------------------------
 
-    def _forward(self, text, toks, i, first_ok) -> Optional[Tuple[int, int]]:
-        """Collect up to 4 name tokens starting at toks[i]; returns (first, last) indices."""
+    def _forward(self, text, toks, i, first_ok, lower_ok=False) -> Optional[Tuple[int, int]]:
+        """Collect up to 4 name tokens starting at toks[i]; returns (first, last) indices.
+
+        ``lower_ok``: after a strong intro ("my name is zaitra sridhar"), a lower-case name may
+        continue with lower-case words outside the gazetteer (chat words still end it).
+        """
         if i >= len(toks) or not first_ok(toks[i]):
             return None
+        lex = self.lex
+        all_lower = toks[i].text.islower()
+
+        def next_ok(t: _Tok) -> bool:
+            if lex.name_like(t):
+                return True
+            return lower_ok and all_lower and t.text.islower() and len(t.text) > 1 and not lex.excluded(t)
+
         j = i
         while j + 1 < len(toks) and j - i < 3:
-            if not _joinable(text, toks[j], toks[j + 1]) or not self.lex.name_like(toks[j + 1]):
+            if not _joinable(text, toks[j], toks[j + 1]) or not next_ok(toks[j + 1]):
                 break
             j += 1
-        while j > i and toks[j].is_initial:  # no trailing initials
+        while j > i and toks[j].is_initial and not toks[j].dot:  # "Ravi K. hai" keeps "K."
             j -= 1
         if all(t.is_initial for t in toks[i : j + 1]):
             return None
@@ -350,10 +362,10 @@ class IndianNameRecognizer(LocalRecognizer):
         lex = self.lex
 
         def strong_first(t: _Tok) -> bool:
-            return not lex.excluded(t) and len(t.text) > 1
+            return t.is_initial or (not lex.excluded(t) and len(t.text) > 1)  # "R. Sreeja"
 
         def medium_first(t: _Tok) -> bool:
-            return strong_first(t) and (lex.gaz(t) or t.is_title_case)
+            return t.is_initial or (strong_first(t) and (lex.gaz(t) or t.is_title_case))
 
         for m in _STRONG_INTRO.finditer(text):
             owner = (m.group("owner") or "").lower()
@@ -362,8 +374,8 @@ class IndianNameRecognizer(LocalRecognizer):
             k = starts.get(m.end())
             if k is None:
                 continue
-            first_ok = strong_first if m.group("strong") else medium_first
-            span = self._forward(text, toks, k, first_ok)
+            strong = bool(m.group("strong"))
+            span = self._forward(text, toks, k, strong_first if strong else medium_first, lower_ok=strong)
             if span:
                 yield span[0], span[1], 0.85
 
