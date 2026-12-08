@@ -1,0 +1,6 @@
+system,description,hidden_precision,hidden_recall,hidden_f1,typed_precision,typed_recall,typed_f1,typed_macro_f1,hard_neg_false_redaction_rate,latency_mean_ms,latency_p50_ms,latency_p95_ms
+B0,Presidio defaults,0.531,0.3393,0.414,0.431,0.2906,0.3471,0.1549,0.28,3.2715,3.0115,4.5113
+B1,Presidio + 6 Indian recognizers,0.6509,0.5682,0.6067,0.5754,0.5292,0.5514,0.4709,0.28,3.0801,2.9344,4.367
+Ours,DesiRedact (boost 0.4),0.988,0.9351,0.9608,0.9863,0.9334,0.9592,0.9786,0.02,3.0216,2.9095,4.2826
+Ours@0.35,"DesiRedact, boost 0.35",0.988,0.9351,0.9608,0.9863,0.9334,0.9592,0.9786,0.02,3.0121,2.8253,4.0571
+B0@0,"Presidio defaults, threshold 0",0.5212,0.5146,0.5179,0.2695,0.3636,0.3096,0.1686,0.5933,3.016,2.8949,4.324

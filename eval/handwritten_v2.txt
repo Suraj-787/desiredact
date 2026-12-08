@@ -1,0 +1,74 @@
+# lang: hinglish
+arey [[PERSON:Tanvi Kulkarni]] abhi metro me h, thoda ruk jao
+# lang: hinglish
+kyc waale page pe [[IN_PAN:JVNPS3958L]] paste kiya toh page hi reload ho gya
+# lang: hinglish
+hostel ke warden ka contact [[IN_PHONE:90000 03958]] tha mere paas
+# lang: hinglish
+didi uid me [[IN_AADHAAR:8429 6317 5202]] likha hai par naam ka spelling galat h
+# lang: hinglish
+auto ka split [[UPI_ID:ride.mock63@okhdfcbank]] pr daal de
+# lang: hinglish
+passbook khol ke dekha account [[BANK_ACCOUNT:00003958264071]] hi hai
+# lang: hinglish
+ifsc field me [[IFSC:PUNB0039580]] daalne ke baad branch apne aap aa gyi
+# lang: hinglish
+poster ka editable file [[EMAIL_ADDRESS:neel.design@example.com]] par forward kr dena
+# lang: hinglish
+bhai flat ka pin [[PIN_CODE:411045]] rakhna billing wala nahi
+# lang: hinglish
+license id [[IN_DL:MH 14 2021 0039582]] hai photo purani wali h
+# lang: hinglish
+ye epic [[IN_VOTER:VXZ3958264]] slip ke corner me likha tha
+# lang: hinglish
+passport wala column [[IN_PASSPORT:T3958264]] se fill ho jayega
+# lang: hinglish
+gst invoice chahiye toh [[IN_GSTIN:27AAQCS3958L1ZG]] mention krna
+# lang: hinglish
+white car [[IN_VEHICLE_REGISTRATION:GJ-01-RX-3958]] society ke andar aa chuki h
+# lang: hinglish
+[[PERSON:Farhan Mirza]] se puch, uska alt no [[IN_PHONE:+91-90000-06284]] hai
+# lang: hinglish
+uid ke last block me typo tha correct wala [[IN_AADHAAR:3675-9024-1863]] h
+# lang: hinglish
+pan [[IN_PAN:LMWPN6284R]] ka pdf blur h firse scan pls
+# lang: hinglish
+bro mail nhi mila, [[EMAIL_ADDRESS:riya.kapoor@example.net]] tha recipient
+# lang: hinglish
+upi collect [[UPI_ID:snacks.mock62@okicici]] se aayi h kya
+# lang: hinglish
+beneficiary me [[BANK_ACCOUNT:62840003958217]] aur [[IFSC:ICIC0006284]] show ho rha
+# lang: hinglish
+[[PERSON:Vedant Joshi]] ne bola courier ko [[PIN_CODE:302017]] tak hi bhejna
+# lang: hinglish
+learning licence nhi regular dl [[IN_DL:UP3220200062841]] maanga hai
+# lang: hinglish
+epic [[IN_VOTER:WQY6284195]] hai, captcha baar baar reset ho rha
+# lang: hinglish
+quotation me gst [[IN_GSTIN:09AABCN6284R2ZK]] hai aur passport field [[IN_PASSPORT:S6284195]] alag form ka h
+# lang: hinglish
+security ne [[IN_VEHICLE_REGISTRATION:TN09LX6284]] ko visitor parking me bheja
+# lang: hinglish
+bhai kal 11:15 wali class online hai ya offline
+# lang: hinglish
+parcel id 3958264071 abhi bhi sorting centre pe hai
+# lang: hinglish
+OTP 628419 aa gaya but submit ka button grey h
+# lang: hinglish
+bus ka seat 23 aur 24 book hua na?
+# lang: hinglish
+3.75 litre paint me balcony cover ho jayegi kya
+# lang: hinglish
+build 2026.12.08 me notifications band hain
+# lang: hinglish
+receipt ref 638401927561 ko expense sheet me daal
+# lang: hinglish
+yaar 3499 ka speaker ab 2799 dikha rha h
+# lang: hinglish
+lab batch B-17 ko room 206 allot hua
+# lang: hinglish
+quiz ka access code 5842-9173 hai, 10 min valid
+# lang: hinglish
+form serial AB-6284-R ko reject kyu kiya
+# lang: hinglish
+14/12/2026 wali booking reschedule karwa dena

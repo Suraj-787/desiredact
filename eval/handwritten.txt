@@ -1,0 +1,49 @@
+# lang: hinglish
+kal [[PERSON:Mehak Saini]] ko bol dena cab 8 bje aayegi
+form me pan [[IN_PAN:KXTPM4826Q]] dala tha fir bhi error aa rha h
+ye wala num try kr [[IN_PHONE:+91 90000 01742]], dusra band hai
+mummy ka aadhar [[IN_AADHAAR:2917 4063 8527]] likha hai pdf me
+chai ke 40 rs [[UPI_ID:chai.test47@oksbi]] pe bhej dio
+salary account [[BANK_ACCOUNT:00007142836015]] hai, purana wala mat use krna
+branch ka ifsc [[IFSC:SBIN0004827]] hai na? ek baar dekh
+resume [[EMAIL_ADDRESS:ishaan.work@example.com]] pe bhej, drive link nhi khul rha
+parcel ka pincode [[PIN_CODE:560076]] krdo pls
+mera DL no [[IN_DL:KA-05-20180004726]] hai, photocopy kal le aaunga
+voter card pe [[IN_VOTER:QXZ4827163]] print hua h
+visa wale form me passport [[IN_PASSPORT:Z4827163]] fill kiya hai
+invoice banate time gst no [[IN_GSTIN:29AABCT4826K1ZZ]] dalna bhul gya
+parking slip pe gadi no [[IN_VEHICLE_REGISTRATION:DL 8C AB 7426]] likh do
+[[PERSON:Devika Rao]] ka mail [[EMAIL_ADDRESS:devika.rao@example.org]] hai, cc me rakhna
+aadhar [[IN_AADHAAR:6382-0914-7534]] verify nhi ho rha yr
+pan card pe [[IN_PAN:QWTPR7163M]] h, last letter M hai N nhi
+mera new phone [[IN_PHONE:9000005837]] save krlena
+upi [[UPI_ID:rent.demo28@ybl]] pe request aayi thi kya?
+bank details: [[BANK_ACCOUNT:710004826135]] / [[IFSC:HDFC0007163]], screenshot clear nhi tha
+[[PERSON:Kabir Nanda]] ko pickup ke liye [[IN_PHONE:90000-06428]] pe msg krna
+courier wale ne [[PIN_CODE:110059]] ki jagah wrong pin daal diya
+DL [[IN_DL:DL0420190063815]] scan karke mail krdo
+epic no [[IN_VOTER:XQZ5837142]] se naam search karna tha
+passport num [[IN_PASSPORT:Y7163824]] hai expiry next yr h
+bill pe gstin [[IN_GSTIN:07AAQCR7163M1ZK]] dikh rha hai, check once
+scooty [[IN_VEHICLE_REGISTRATION:MH12QT5837]] basement me khadi hai
+# lang: en
+pls send scan of aadhaar [[IN_AADHAAR:475128903643]] on [[EMAIL_ADDRESS:docs47@example.net]]
+# lang: hinglish
+[[PERSON:Aniket Batra]] ka pan [[IN_PAN:ZXTPB5837Q]] application me update krna h
+upi id [[UPI_ID:lunch.demo19@paytm]] hai, naam alag dikh rha tha
+bhai address wala pin [[PIN_CODE:800020]] hai aur contact [[IN_PHONE:+91-90000-08216]]
+assignment ka question 12 aur 13 dono krne hai kya
+train ticket ref 5837162049 abhi waiting me hai
+kal 7:45 tak gate ke bahar aa jana
+order 72640185 cancel ho gya apne aap
+2kg atta aur 500g paneer le aana
+bhai 1200 advance diya tha baki 850 dena h
+room 304 me projector ka remote nhi mil rha
+otp 716384 aaya tha ab expire ho gya
+tracking ref 847260193584 ka status pending h
+aaj wifi 100 mbps bolke bas 12 de rha hai
+result me roll no 2026018472 ke samne absent aa rha h
+bill total 18,750.50 hai tax mila ke
+version 2.4.17 me login wala bug fix hua kya
+product code ZX-4826-Q out of stock hai
+exam 16/12/2026 ko hai syllabus bhej do

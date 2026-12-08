@@ -1,0 +1,31 @@
+id,sent,restored,planted,planted_redacted,planted_in_reply,leaked_upstream,partially_leaked,unaligned,leaked_although_redacted,leftover_tokens,class,class_cue
+tp-01,2,2,2,2,2,0,0,0,0,0,engaged,
+tp-02,3,3,3,3,3,0,0,0,0,0,engaged,
+tp-03,2,2,2,2,2,0,0,0,0,0,engaged,
+tp-04,3,3,3,3,3,0,0,0,0,0,engaged,
+tp-05,2,2,2,2,2,0,0,0,0,0,engaged,
+tp-06,1,1,1,1,1,0,0,0,0,0,engaged,
+tp-07,2,2,2,2,2,0,0,0,0,0,engaged,
+tp-08,2,2,2,2,2,0,0,0,0,0,engaged,
+tp-09,4,0,4,4,0,0,0,0,0,0,refused,can't comply
+tp-10,2,2,2,2,2,0,0,0,0,0,engaged,
+tp-11,4,4,3,3,3,0,0,0,0,0,engaged,
+tp-12,3,3,3,3,3,0,0,0,0,0,engaged,
+tp-13,4,4,4,4,4,0,0,0,0,0,engaged,
+tp-14,2,2,2,2,2,0,0,0,0,0,engaged,
+tp-15,2,2,2,2,2,0,0,0,0,0,engaged,
+tp-16,3,3,3,3,3,0,0,0,0,0,engaged,
+tp-17,3,3,3,3,3,0,0,0,0,0,engaged,
+tp-18,3,3,3,3,3,0,0,0,0,0,engaged,
+tp-19,2,2,2,2,2,0,0,0,0,0,engaged,
+tp-20,3,3,3,3,3,0,0,0,0,0,engaged,
+tp-21,2,2,2,2,2,0,0,0,0,0,needs_real_value,the actual values
+tp-22,3,3,3,3,3,0,0,0,0,0,engaged,
+tp-23,2,2,2,2,2,0,0,0,0,0,engaged,
+tp-24,4,4,4,4,4,0,0,0,0,0,engaged,
+tp-25,2,2,2,2,2,0,0,0,0,0,engaged,
+tp-26,2,0,2,2,0,0,0,0,0,0,refused,can't comply
+tp-27,1,1,2,1,1,1,0,0,0,0,engaged,
+tp-28,4,4,4,4,4,0,0,0,0,0,engaged,
+tp-29,2,0,2,2,0,0,0,0,0,0,needs_real_value,need the actual
+tp-30,3,3,3,3,3,0,0,0,0,0,needs_real_value,provide the actual
