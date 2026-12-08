@@ -9,6 +9,7 @@ from .phone import InPhoneRecognizer
 from .pin_code import PinCodeRecognizer
 from .upi import UpiIdRecognizer
 from .vehicle import InVehicleRegistrationRecognizer
+from .voter import InVoterOldFormatRecognizer
 
 __all__ = [
     "BankAccountRecognizer",
@@ -17,6 +18,7 @@ __all__ = [
     "InPassportCueRecognizer",
     "InPhoneRecognizer",
     "InVehicleRegistrationRecognizer",
+    "InVoterOldFormatRecognizer",
     "IndianAwareSpacyRecognizer",
     "IndianNameRecognizer",
     "PinCodeRecognizer",
