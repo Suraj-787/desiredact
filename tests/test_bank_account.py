@@ -29,6 +29,10 @@ def rec():
         ("123456789012 is my SBI account", "123456789012"),  # cue after the number
         ("mera khata number 223344556677 hai", "223344556677"),  # Hinglish
         ("Transfer via NEFT to 30012345678", "30012345678"),
+        ("bank details: 223344556677 / HDFC0001234", "223344556677"),  # phrase cue
+        ("Bank details - 3456 7890 1234", "3456 7890 1234"),
+        ("account details 50100234567890, please verify", "50100234567890"),
+        ("mere bank details ye hai 30012345678", "30012345678"),
     ],
 )
 def test_positive(rec, text, expected):
@@ -48,6 +52,8 @@ def test_engine_detects_with_context(found):
         "Reference 123456789012 attached",
         "Your parcel 123456789012 is out for delivery",
         "Please call 50100234567890",
+        "bank ka helpline 180012345678 busy hai",  # "bank" alone is not an account cue
+        "the bank's ticket 556677889900 is closed",
     ],
 )
 def test_no_context_no_match(rec, text):

@@ -25,6 +25,9 @@ ACCOUNT_CUES = ContextCues(
     positive=[
         "account", "acct", "acc", "a/c", "ac no", "ac number", "khata", "khaata",
         "beneficiary", "savings", "neft", "imps", "rtgs", "sb a/c", "ca a/c",
+        # "bank" alone is too loose ("bank ka helpline 1800..."), the phrases are not
+        "bank details", "bank detail", "bank info", "banking details", "bank a/c",
+        "bank acc", "bank khata", "account details", "a/c details",
     ],
     negative=[
         "order", "invoice", "inv", "bill", "txn", "transaction", "ref", "reference", "utr",
