@@ -112,7 +112,9 @@ the detector. Overlapping spans are resolved by a fixed priority, most specific 
 (a UPI ID beats the phone number inside it). Each value is swapped for its token from the
 vault. Logs show only entity types, positions and token names, never values.
 
-See [docs/decisions.md](docs/decisions.md) for the reasoning behind each rule (D1–D10).
+See [docs/explainer.md](docs/explainer.md) for a plain-language walk-through (with a talk plan
+and likely questions), and [docs/decisions.md](docs/decisions.md) for the reasoning behind
+each rule (D1–D10).
 
 ## How each recognizer works
 
